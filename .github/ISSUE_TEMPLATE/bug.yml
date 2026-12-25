@@ -1,0 +1,20 @@
+name: Bug Report
+description: Report unexpected showcase or simulator behavior.
+body:
+  - type: markdown
+    attributes:
+      value: Remove credentials, private paths and personal information before submitting.
+  - type: textarea
+    id: details-1
+    attributes:
+      label: Version and environment
+      description: Include the application version and Windows version if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: details-2
+    attributes:
+      label: Steps to reproduce
+      description: Describe what you did, what you expected and what happened.
+    validations:
+      required: true

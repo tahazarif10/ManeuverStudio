@@ -1,0 +1,20 @@
+name: Documentation
+description: Report unclear, incorrect or missing documentation.
+body:
+  - type: markdown
+    attributes:
+      value: Remove credentials, private paths and personal information before submitting.
+  - type: textarea
+    id: details-1
+    attributes:
+      label: Page or section
+      description: Provide the link or heading.
+    validations:
+      required: true
+  - type: textarea
+    id: details-2
+    attributes:
+      label: Suggested correction
+      description: Explain what is unclear or incorrect and suggest revised wording.
+    validations:
+      required: true

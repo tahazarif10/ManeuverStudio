@@ -1,0 +1,20 @@
+name: Feature Request
+description: Suggest an improvement to Maneuver Studio.
+body:
+  - type: markdown
+    attributes:
+      value: Remove credentials, private paths and personal information before submitting.
+  - type: textarea
+    id: details-1
+    attributes:
+      label: Use case
+      description: What are you trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: details-2
+    attributes:
+      label: Proposed improvement
+      description: Describe the change and how you would know it solves the problem.
+    validations:
+      required: true
