@@ -1,7 +1,9 @@
 # Maneuver Studio
 
 > [!IMPORTANT]
-> **[Join Maneuver Studio on Telegram](https://t.me/ManeuverStudio)** for project news and the first Windows download. I’ll also post full-length, professionally produced demos there, from writing the Python code to reviewing the flight. You can also reach me there directly. — Taha Zarif
+> **[Telegram channel](https://t.me/ManeuverStudio)** · **[Message Taha Zarif directly (@taha_zarif)](https://t.me/taha_zarif)**
+>
+> Follow the channel for project news and the first Windows download. I’ll also post full-length, professionally produced demos there, from writing the Python code to reviewing the flight.
 >
 > **Release plan** · I’ll share the Windows installer (`.exe`) on Telegram first, then publish the source code in this repository. After that, I’ll add the installer to [GitHub Releases](https://github.com/tahazarif10/ManeuverStudio/releases).
 
