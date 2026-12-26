@@ -1,5 +1,18 @@
 # Maneuver Studio
 
+> [!IMPORTANT]
+> **[Join Maneuver Studio on Telegram](https://t.me/ManeuverStudio)** for development updates and the first Windows download. You can also reach me there directly. — Taha Zarif
+>
+> **Release plan** · I’ll share the Windows installer (`.exe`) on Telegram first, then publish the source code in this repository. After that, I’ll add the installer to [GitHub Releases](https://github.com/tahazarif10/ManeuverStudio/releases).
+
+## What’s working in v0.2-dev
+
+Maneuver Studio is an experimental Windows simulator for robotics. The current build focuses on the Ryze Tello. In a recent test, a Python controller used live camera frames to find AprilTag 42, fly through the gate and land without a collision.
+
+- **Python 3.13** — Run DJITelloPy scripts or send raw Tello SDK commands with Python’s `socket` module. **Run in Simulation** routes both to the simulated drone automatically.
+- **Live computer vision** — Process 720p onboard video in OpenCV, display masks in separate windows and adjust thresholds with trackbars. Detect AprilTags with OpenCV or `pupil_apriltags`.
+- **Flight control** — Test RC inputs, curves and flips with simulated physics. The optional Tello EDU profile also supports downward mission pad detection and pad-relative navigation.
+
 <img src="media/branding/hero.png" alt="Maneuver Studio — Design. Code. Fly. A robotics simulator for Python. A rendered Ryze Tello floats above a turquoise wireframe projection." width="100%">
 
 <p align="center">
@@ -59,11 +72,6 @@ Replay the flight with synchronized camera and telemetry data.
 | Gates passed | 1 / 1 |
 | Collisions | 0 |
 | Landing | Successful |
-
-> [!NOTE]
-> **Development status**
->
-> Maneuver Studio is currently in experimental development. We plan to make the source code public once the core features are complete and the project is ready for release. We’ll share updates here.
 
 ## Feedback
 
