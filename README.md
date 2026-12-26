@@ -1,13 +1,8 @@
 # Maneuver Studio
 
-> [!IMPORTANT]
-> **I plan to publish the Maneuver Studio source code in this repository within 2–3 days (December 28–29, 2026).**
->
-> What if your drone detects the AprilTag but still misses the gate? On Telegram, I’ll share full-length technical demos that follow a mission from Python code to flight review. I’ll also walk through common problems, show how to trace them using camera footage and telemetry, and explain how to verify each fix.
->
-> [Join the Telegram channel](https://t.me/ManeuverStudio) · [Message Taha Zarif directly (@taha_zarif)](https://t.me/taha_zarif)
+[Telegram channel](https://t.me/ManeuverStudio) · [Message Taha Zarif (@taha_zarif)](https://t.me/taha_zarif)
 
-<img src="media/branding/hero.png" alt="Maneuver Studio — Design. Code. Fly. A robotics simulator for Python. A rendered Ryze Tello floats above a turquoise wireframe projection." width="100%">
+<img src="media/branding/hero.png" alt="Maneuver Studio: Design. Code. Fly." width="100%">
 
 <p align="center">
   <img src="media/branding/status.svg" alt="Status: Experimental">
@@ -16,76 +11,83 @@
   <img src="media/branding/physics.svg" alt="Physics: MuJoCo">
 </p>
 
----
+Maneuver Studio is a Windows robotics simulator for writing Python flight controllers and testing them on a simulated Ryze Tello. Configure the robot, build a course, and see how your code responds to onboard video and flight telemetry.
 
-## Autonomous flight demo
+> [!IMPORTANT]
+> **Source publication is planned for December 28–29, 2026.** This repository currently contains the showcase, documentation, and setup scaffolding. The application and simulator source will be published separately when ready. Follow Telegram for full-length demos and troubleshooting walkthroughs.
 
-[![Play the 1 minute 10 second flight demo. The Tello's onboard camera sees AprilTag 42 above a turquoise race gate.](media/videos/flight-preview.jpg)](media/videos/flight-demo.mp4)
+## From code to flight
 
-A simulated Tello detects an AprilTag, aligns with the gate, flies through and lands. [Open the original MP4](media/videos/flight-demo.mp4) · 1:10
+[![Watch the autonomous flight demo. AprilTag 42 is visible above the gate in the onboard camera.](media/videos/flight-preview.jpg)](media/videos/flight-demo.mp4)
 
-## Inside the workspace
+The Python controller detects AprilTag 36h11 ID 42 from onboard frames, aligns with the opening, passes through one gate with zero collisions, and lands. [Watch the 70-second demo](media/videos/flight-demo.mp4).
+
+## Studio workspaces
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="media/screenshots/robot.jpg" alt="Ryze Tello in the Robot workspace with its forward camera selected and stock mass shown."><br>
-<strong>01 &nbsp;Robot configuration</strong><br>
+<img src="media/screenshots/robot.jpg" alt="Tello robot configurator with the forward camera selected."><br>
+<strong>Robot configuration</strong><br>
 Inspect the Tello assembly and its onboard sensors.
 </td>
 <td width="50%" valign="top">
-<img src="media/screenshots/world.jpg" alt="World editor showing a laboratory with an AprilTag gate, flight ring, landing pad and blue box."><br>
-<strong>02 &nbsp;World editor</strong><br>
-Arrange gates, markers and equipment in the laboratory.
+<img src="media/screenshots/world.jpg" alt="World editor showing a laboratory course, an AprilTag gate and a landing pad."><br>
+<strong>World editor</strong><br>
+Arrange gates, obstacles, landing areas and vision markers.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="media/screenshots/programming.jpg" alt="Python editor displaying the AprilTag mission with syntax highlighting and the Tello SDK reference."><br>
-<strong>03 &nbsp;Python programming</strong><br>
-Write and run Python control code with DJITelloPy.
+<img src="media/screenshots/programming.jpg" alt="Python editor showing an AprilTag controller and Tello SDK reference."><br>
+<strong>Python programming</strong><br>
+Write a controller and run it inside the simulation.
 </td>
 <td width="50%" valign="top">
-<img src="media/screenshots/simulation.jpg" alt="Recorded live Simulation view with the Tello approaching the gate, AprilTag 42 detected in the onboard camera and telemetry graphs updating."><br>
-<strong>04 &nbsp;Live simulation</strong><br>
-Follow the flight in 3D with onboard video and live telemetry.
+<img src="media/screenshots/simulation.jpg" alt="Simulation showing the Tello approaching a gate alongside live video and telemetry."><br>
+<strong>Live simulation</strong><br>
+Watch flight in 3D with onboard video and telemetry.
 </td>
 </tr>
 </table>
 
-![Flight Review replaying the forward camera at the gate, with a telemetry graph and recorded crossing and landing events.](media/screenshots/review.jpg)
+<details>
+<summary>Flight Review · temporarily unavailable</summary>
 
-**05 &nbsp;Flight review**<br>
-Replay the flight with synchronized camera and telemetry data.
+![Earlier Flight Review preview showing camera footage, telemetry and recorded crossing and landing events.](media/screenshots/review.jpg)
 
-## What we tested in v0.2-dev
+This screenshot shows an earlier Flight Review preview. Flight recording remains available.
 
-Maneuver Studio is an experimental Windows simulator currently focused on the Ryze Tello. We ran the examples below through **Programming → Run in Simulation** using the built-in Python 3.13 environment.
+</details>
 
-The DJITelloPy and raw UDP takeoff scripts each ran **twice in a row without changes or errors**. Both used the default connection settings. No simulator-specific imports, IP edits or manual SDK setup were needed.
+## Compatibility
 
-| Python example | What passed in simulation |
+| Area | Verified in v0.2-dev |
 | --- | --- |
-| DJITelloPy flight | Connect with `Tello()`, read the battery, take off, hover, land and disconnect. Fly a square using forward moves and 90° turns. |
-| Raw UDP with `socket` | Send `command`, `takeoff` and `land` to `192.168.10.1:8889` and receive `ok` for each. Studio routed the commands locally. |
-| Live video | Read 720p frames with `get_frame_read()`, draw a crosshair and display the feed with `cv2.imshow()`. |
-| OpenCV and NumPy | Display five windows at once, adjust a threshold with a trackbar, detect edges and locate a colored gate using HSV masks and contours. |
-| AprilTag detection | Detect markers in live video with OpenCV and `pupil_apriltags`. Draw corners and measure the marker’s offset from the image center. |
-| Python `math` | All 57 public functions, five constants and nine exception cases matched standalone CPython 3.13.17. |
+| MuJoCo physics and telemetry | Simulated takeoff, hover, motion, gate crossing and landing with live flight telemetry. |
+| Managed CPython 3.13 and DJITelloPy | Standard `Tello()` scripts connected, queried battery and flew without code changes. Two consecutive runs passed for the takeoff/landing example. |
+| Native Tello UDP SDK | An unchanged Python `socket` script sent standard commands and received replies over loopback. The takeoff/landing example passed twice. |
+| Live 720p video and native HighGUI | `get_frame_read()` delivered 1280×720 frames. `cv2.imshow()`, multiple windows and trackbars were exercised. |
+| NumPy and Python math | NumPy supported frame processing. All 57 public `math` functions, five constants and nine exception cases matched standalone CPython 3.13.17. |
+| AprilTag | OpenCV and `pupil_apriltags` detected tags in live onboard video. The showcase used onboard vision for autonomous gate traversal. |
+| World marker families | AprilTag `tag36h11`, ArUco `DICT_4X4_50` and `DICT_5X5_100` passed pattern and detector checks. |
 
-Additional flight tests passed for RC control, curves and all four flip directions. The optional Tello EDU profile also passed downward mission pad detection and navigation between two pads.
+**Pending QA.** Live onboard ArUco validation and final concurrency QA are pending. Python’s `threading`, `queue.Queue`, `asyncio` and executors are available in the managed runtime. End-to-end responsiveness and cancellation under mixed workloads remain to be verified. Serialize SDK commands that expect replies. Hardware-only commands and forward-facing EDU pad detection are unsupported.
 
-These results cover the tested examples. Forward-facing EDU pad detection and hardware-only commands remain unsupported.
+## Quick start after source release
 
-## Autonomous gate test
+These commands become usable once the application and simulator source are released. Use Windows x64, Git and PowerShell 5.1 or later with local script execution permitted. First setup requires internet access.
 
-| Metric | Simulated run |
-| --- | --- |
-| Marker detected | AprilTag 36h11 · ID 42 |
-| Gates passed | 1 / 1 |
-| Collisions | 0 |
-| Landing | Successful |
+```powershell
+git clone https://github.com/tahazarif10/ManeuverStudio.git
+cd ManeuverStudio
+.\setup.ps1
+```
 
-## Feedback
+Setup checks the pinned dependencies and prints the launch command for `dist\studio\ManeuverStudio.exe`.
 
-[Share feedback in GitHub Discussions](https://github.com/tahazarif10/ManeuverStudio/discussions). Tell us what you tried, what you expected and what would make the workflow clearer.
+## License and feedback
+
+Maneuver Studio is **Source Available** under [PolyForm Shield 1.0.0](LICENSE.md). See the [copyright and branding notice](NOTICE.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+[Share feedback in GitHub Discussions](https://github.com/tahazarif10/ManeuverStudio/discussions).

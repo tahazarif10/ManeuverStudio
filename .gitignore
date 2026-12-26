@@ -1,0 +1,12 @@
+/.runtime/
+/.cache/
+/.venv/
+/dist/
+/studio/bin/
+/studio/obj/
+/MUJOCO_LOG.TXT
+__pycache__/
+*.py[cod]
+.env
+.env.local
+/.serena/
