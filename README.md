@@ -1,11 +1,11 @@
 # Maneuver Studio
 
 > [!IMPORTANT]
-> **[Telegram channel](https://t.me/ManeuverStudio)** · **[Message Taha Zarif directly (@taha_zarif)](https://t.me/taha_zarif)**
+> **I plan to publish the Maneuver Studio source code in this repository within 2–3 days (December 28–29, 2026).**
 >
-> Follow the channel for project news and the first Windows download. I’ll also post full-length, professionally produced demos there, from writing the Python code to reviewing the flight.
+> What if your drone detects the AprilTag but still misses the gate? On Telegram, I’ll share full-length technical demos that follow a mission from Python code to flight review. I’ll also walk through common problems, show how to trace them using camera footage and telemetry, and explain how to verify each fix.
 >
-> **Release plan** · I’ll share the Windows installer (`.exe`) on Telegram first, then publish the source code in this repository. After that, I’ll add the installer to [GitHub Releases](https://github.com/tahazarif10/ManeuverStudio/releases).
+> [Join the Telegram channel](https://t.me/ManeuverStudio) · [Message Taha Zarif directly (@taha_zarif)](https://t.me/taha_zarif)
 
 <img src="media/branding/hero.png" alt="Maneuver Studio — Design. Code. Fly. A robotics simulator for Python. A rendered Ryze Tello floats above a turquoise wireframe projection." width="100%">
 
