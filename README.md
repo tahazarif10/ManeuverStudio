@@ -1,17 +1,9 @@
 # Maneuver Studio
 
 > [!IMPORTANT]
-> **[Join Maneuver Studio on Telegram](https://t.me/ManeuverStudio)** for development updates and the first Windows download. You can also reach me there directly. — Taha Zarif
+> **[Join Maneuver Studio on Telegram](https://t.me/ManeuverStudio)** for project news and the first Windows download. I’ll also post full-length, professionally produced demos there, from writing the Python code to reviewing the flight. You can also reach me there directly. — Taha Zarif
 >
 > **Release plan** · I’ll share the Windows installer (`.exe`) on Telegram first, then publish the source code in this repository. After that, I’ll add the installer to [GitHub Releases](https://github.com/tahazarif10/ManeuverStudio/releases).
-
-## What’s working in v0.2-dev
-
-Maneuver Studio is an experimental Windows simulator for robotics. The current build focuses on the Ryze Tello. In a recent test, a Python controller used live camera frames to find AprilTag 42, fly through the gate and land without a collision.
-
-- **Python 3.13** — Run DJITelloPy scripts or send raw Tello SDK commands with Python’s `socket` module. **Run in Simulation** routes both to the simulated drone automatically.
-- **Live computer vision** — Process 720p onboard video in OpenCV, display masks in separate windows and adjust thresholds with trackbars. Detect AprilTags with OpenCV or `pupil_apriltags`.
-- **Flight control** — Test RC inputs, curves and flips with simulated physics. The optional Tello EDU profile also supports downward mission pad detection and pad-relative navigation.
 
 <img src="media/branding/hero.png" alt="Maneuver Studio — Design. Code. Fly. A robotics simulator for Python. A rendered Ryze Tello floats above a turquoise wireframe projection." width="100%">
 
@@ -64,7 +56,26 @@ Follow the flight in 3D with onboard video and live telemetry.
 **05 &nbsp;Flight review**<br>
 Replay the flight with synchronized camera and telemetry data.
 
-## Flight results
+## What we tested in v0.2-dev
+
+Maneuver Studio is an experimental Windows simulator currently focused on the Ryze Tello. We ran the examples below through **Programming → Run in Simulation** using the built-in Python 3.13 environment.
+
+The DJITelloPy and raw UDP takeoff scripts each ran **twice in a row without changes or errors**. Both used the default connection settings. No simulator-specific imports, IP edits or manual SDK setup were needed.
+
+| Python example | What passed in simulation |
+| --- | --- |
+| DJITelloPy flight | Connect with `Tello()`, read the battery, take off, hover, land and disconnect. Fly a square using forward moves and 90° turns. |
+| Raw UDP with `socket` | Send `command`, `takeoff` and `land` to `192.168.10.1:8889` and receive `ok` for each. Studio routed the commands locally. |
+| Live video | Read 720p frames with `get_frame_read()`, draw a crosshair and display the feed with `cv2.imshow()`. |
+| OpenCV and NumPy | Display five windows at once, adjust a threshold with a trackbar, detect edges and locate a colored gate using HSV masks and contours. |
+| AprilTag detection | Detect markers in live video with OpenCV and `pupil_apriltags`. Draw corners and measure the marker’s offset from the image center. |
+| Python `math` | All 57 public functions, five constants and nine exception cases matched standalone CPython 3.13.17. |
+
+Additional flight tests passed for RC control, curves and all four flip directions. The optional Tello EDU profile also passed downward mission pad detection and navigation between two pads.
+
+These results cover the tested examples. Forward-facing EDU pad detection and hardware-only commands remain unsupported.
+
+## Autonomous gate test
 
 | Metric | Simulated run |
 | --- | --- |
