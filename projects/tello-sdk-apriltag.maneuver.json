@@ -1,0 +1,19 @@
+{
+  "version": 9,
+  "mission": "../missions/tello_sdk_apriltag.py",
+  "robot_model_id": "ryze_tello",
+  "execution": { "mode": "tello_sdk", "forward_camera": true },
+  "world_preset": "empty",
+  "scenario": { "initial_offset_m": [0, 0], "camera_dropout": null },
+  "course": [
+    {
+      "kind": "gate",
+      "x": 2.2,
+      "y": 0.0,
+      "z": 0.55,
+      "opening_width_m": 1.0,
+      "opening_height_m": 0.6,
+      "april_tag": { "marker_id": 42, "size_m": 0.25, "mount": "top-center" }
+    }
+  ]
+}

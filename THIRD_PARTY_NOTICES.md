@@ -2,7 +2,7 @@
 
 ## Marker dictionaries
 
-All three Core files were verified byte-for-byte against OpenCV 5.1.0's predefined marker images, packed into one byte per row with the most significant bit first and a one-cell black border. The files are documented for future inclusion and are absent from this preparation.
+All three Core files were verified byte-for-byte against OpenCV 5.1.0's predefined marker images, packed into one byte per row with the most significant bit first and a one-cell black border. The packed tables are included as runtime resources.
 
 | File | Verified upstream dictionary | IDs |
 | --- | --- | --- |
@@ -250,3 +250,17 @@ The views and conclusions contained in the software and documentation are those
 of the authors and should not be interpreted as representing official policies,
 either expressed or implied, of the Regents of The University of Michigan.
 ```
+
+## Catalog photograph
+
+The cropped Raspberry Pi Camera Module 3 photograph is credited separately and remains under its upstream terms. See [photo credits and license](studio/Assets/RobotCatalog/PHOTO-SOURCES.md).
+
+## Onboarding and world artwork
+
+The project owner confirmed ownership or the necessary redistribution rights for the following existing artwork in this source release. The files are included unchanged. This confirmation does not identify a separate upstream license.
+
+- studio/Assets/Onboarding/families.jpg
+- studio/Assets/WorldTemplates/atrium.png
+- studio/Assets/WorldTemplates/industrial.png
+- studio/Assets/WorldTemplates/laboratory.png
+- studio/Assets/WorldTemplates/meadow.png

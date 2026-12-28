@@ -1,0 +1,2 @@
+# Keep vendored upstream notice bytes unchanged on Windows and other hosts.
+* -text

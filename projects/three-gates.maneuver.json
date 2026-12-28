@@ -1,0 +1,15 @@
+{
+  "version": 9,
+  "robot_model_id": "quadrotor",
+  "mission": "../missions/three_gates.py",
+  "scenario": {
+    "initial_offset_m": [0, 0],
+    "camera_dropout": null
+  },
+  "course": [
+    { "kind": "gate", "x": 1, "y": 0, "z": 1.65 },
+    { "kind": "gate", "x": 2.3, "y": 0, "z": 1.65 },
+    { "kind": "gate", "x": 3.6, "y": 0, "z": 1.65 },
+    { "kind": "obstacle", "x": 2.3, "y": 1.3, "z": 1.65 }
+  ]
+}

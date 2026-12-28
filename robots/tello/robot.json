@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "robot_id": "ryze_tello",
+  "root_body": "tello",
+  "cameras": {
+    "forward": "tello_forward"
+  },
+  "rotor_actuator_sites": [
+    "rotor_fl",
+    "rotor_fr",
+    "rotor_rr",
+    "rotor_rl"
+  ],
+  "landing_contact_geometries": [
+    "foot_fl",
+    "foot_fr",
+    "foot_rr",
+    "foot_rl"
+  ],
+  "mounting_slots": {
+    "battery-bay": {
+      "component_type": "battery",
+      "interface_id": "tello-flight-battery-bay",
+      "position_m": null,
+      "orientation_wxyz": null,
+      "stock_geom": "stock_battery"
+    },
+    "propeller-fl": {
+      "component_type": "propeller",
+      "interface_id": "tello-motor-fl",
+      "position_m": null,
+      "orientation_wxyz": null,
+      "stock_geom": "prop_inertia_fl"
+    },
+    "propeller-guard-fl": {
+      "component_type": "propeller_guard",
+      "interface_id": "tello-landing-gear-clip",
+      "position_m": null,
+      "orientation_wxyz": null
+    },
+    "propeller-fr": {
+      "component_type": "propeller",
+      "interface_id": "tello-motor-fr",
+      "position_m": null,
+      "orientation_wxyz": null,
+      "stock_geom": "prop_inertia_fr"
+    },
+    "propeller-guard-fr": {
+      "component_type": "propeller_guard",
+      "interface_id": "tello-landing-gear-clip",
+      "position_m": null,
+      "orientation_wxyz": null
+    },
+    "propeller-rr": {
+      "component_type": "propeller",
+      "interface_id": "tello-motor-rr",
+      "position_m": null,
+      "orientation_wxyz": null,
+      "stock_geom": "prop_inertia_rr"
+    },
+    "propeller-guard-rr": {
+      "component_type": "propeller_guard",
+      "interface_id": "tello-landing-gear-clip",
+      "position_m": null,
+      "orientation_wxyz": null
+    },
+    "propeller-rl": {
+      "component_type": "propeller",
+      "interface_id": "tello-motor-rl",
+      "position_m": null,
+      "orientation_wxyz": null,
+      "stock_geom": "prop_inertia_rl"
+    },
+    "propeller-guard-rl": {
+      "component_type": "propeller_guard",
+      "interface_id": "tello-landing-gear-clip",
+      "position_m": null,
+      "orientation_wxyz": null
+    }
+  }
+}

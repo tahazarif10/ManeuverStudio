@@ -1,0 +1,399 @@
+<UserControl x:Class="ManeuverStudio.LaboratoryView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="{DynamicResource StudioBackground}"
+             PreviewKeyDown="CatalogKeys">
+    <UserControl.Resources>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}">
+            <Setter Property="Width" Value="7"/>
+        </Style>
+        <SolidColorBrush x:Key="Mint" Color="#58F1C9"/>
+        <SolidColorBrush x:Key="Line" Color="#3B4654"/>
+        <RadialGradientBrush x:Key="StudioBackdrop" Center=".5,.76" GradientOrigin=".5,.76" RadiusX=".72" RadiusY=".65">
+            <GradientStop Color="#56616A" Offset="0"/>
+            <GradientStop Color="#1C2530" Offset=".65"/>
+            <GradientStop Color="#121922" Offset="1"/>
+        </RadialGradientBrush>
+        <RadialGradientBrush x:Key="Contact">
+            <GradientStop Color="#CB020508" Offset="0"/><GradientStop Color="#00020508" Offset="1"/>
+        </RadialGradientBrush>
+        <Geometry x:Key="Star">M12,1 L15,8 23,9 17,15 18.5,23 12,19 5.5,23 7,15 1,9 9,8 Z</Geometry>
+        <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource StudioIconAction}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource StudioPanelTitle}">
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Category" TargetType="RadioButton" BasedOn="{StaticResource StudioNavigation}">
+            <Setter Property="MinHeight" Value="35"/>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Margin" Value="0"/>
+            <EventSetter Event="Checked" Handler="ChooseCategory"/>
+            <EventSetter Event="Click" Handler="ClearSearch"/>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Tile" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Card" Background="{StaticResource StudioBackdrop}" BorderBrush="Transparent" BorderThickness="1.6"
+                                CornerRadius="7" Margin="2,2,4,5" Height="{DynamicResource AssetCardHeight}" Loaded="TileLoaded" MouseEnter="TileHover" MouseLeave="TileHover">
+                            <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                            <Grid Margin="3,2,3,5">
+                                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="18"/></Grid.RowDefinitions>
+                                <Ellipse VerticalAlignment="Bottom" Height="21" Fill="{StaticResource Contact}"/>
+                                <Image Source="{Binding Thumbnail}" RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin=".5,.5">
+                                    <Image.RenderTransform><ScaleTransform/></Image.RenderTransform>
+                                </Image>
+                                <TextBlock Grid.Row="1" Text="{Binding Name}" Foreground="#F3F7FC" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Mint}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="White"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LabField" TargetType="TextBox" BasedOn="{StaticResource StudioInput}">
+            <Setter Property="Padding" Value="3,2"/><Setter Property="MinHeight" Value="25"/>
+            <Setter Property="Margin" Value="2"/><Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MiniAction" TargetType="Button" BasedOn="{StaticResource StudioSecondaryAction}">
+            <Setter Property="Padding" Value="3,2"/><Setter Property="MinHeight" Value="31"/>
+            <Setter Property="Margin" Value="2"/><Setter Property="FontSize" Value="12"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid ClipToBounds="True">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Grid x:Name="AssetsClip" Width="316" ClipToBounds="True">
+            <Grid x:Name="AssetPanel" HorizontalAlignment="Right" Width="316" Margin="0">
+                <Grid.RowDefinitions><RowDefinition Height="80"/><RowDefinition Height="35"/><RowDefinition Height="35"/><RowDefinition Height="60"/><RowDefinition/><RowDefinition Height="62"/></Grid.RowDefinitions>
+                <DockPanel x:Name="RobotCard" Margin="12,3,8,2" Background="{StaticResource StudioBackdrop}" ToolTip="Drag the configured Tello into the laboratory">
+                    <Viewport3D Width="78" IsHitTestVisible="False"><Viewport3D.Camera><PerspectiveCamera Position=".11,-.13,.09" LookDirection="-.11,.13,-.09" UpDirection="0,0,1" FieldOfView="48"/></Viewport3D.Camera><ModelVisual3D x:Name="RobotThumbnail"/></Viewport3D>
+                    <Button DockPanel.Dock="Right" x:Name="PlaceRobot" VerticalAlignment="Center" Style="{StaticResource MiniAction}" IsEnabled="False" Click="StartRobot" Content="Place robot"/>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="My Robot" Foreground="{StaticResource Mint}"/><TextBlock x:Name="RobotCardName" Text="Tello" FontWeight="SemiBold"/><TextBlock x:Name="RobotInfo" FontSize="11" Text="Loading assembly…"/></StackPanel>
+                </DockPanel>
+                <TextBlock Grid.Row="1" Text="Assets" Style="{StaticResource SectionTitle}" FontSize="20" Margin="15,0"/>
+                <Button Grid.Row="1" x:Name="HideAssets" HorizontalAlignment="Right" Style="{StaticResource Tool}" Click="ToggleAssets" AutomationProperties.Name="Collapse assets" ToolTip="Collapse assets">
+                    <Path Style="{StaticResource StudioLineIcon}" Width="13" Data="M9,2 L3,8 9,14 M17,2 L11,8 17,14"/>
+                </Button>
+                <Grid Grid.Row="2" Margin="14,0" >
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Grid.ColumnSpan="2"/>
+                    <Button x:Name="MyAssets" Style="{StaticResource Tool}" Width="Auto" Click="ChangeSource">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="{StaticResource IconProjects}"/><TextBlock Margin="9,0,0,0" Text="My Library"/></StackPanel>
+                    </Button>
+                    <Button Grid.Column="1" x:Name="AssetHub" Style="{StaticResource Tool}" Width="Auto" Click="ChangeSource">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="M6,17 C-1,17 0,8 6,8 A6,6 0 0 1 18,9 C24,9 24,17 18,17 Z"/><TextBlock Margin="9,0,0,0" Text="Maneuver Hub"/></StackPanel>
+                    </Button>
+                    <Border x:Name="SourceLine" Height="3" Background="{StaticResource Mint}" CornerRadius="2" VerticalAlignment="Bottom">
+                        <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                    </Border>
+                </Grid>
+                <Grid Grid.Row="3" Margin="14,11,14,13">
+                    <TextBox x:Name="AssetSearch" Style="{StaticResource StudioSearch}" TextChanged="SearchChanged" AutomationProperties.Name="Search assets"/>
+                    <TextBlock x:Name="SearchHint" Text="Search assets" Margin="39,0,0,0" Foreground="#C3CCD7" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                </Grid>
+                <Grid Grid.Row="4" Margin="7,0,4,6" x:Name="CatalogArea" SizeChanged="FitCatalog">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Margin="0,0,5,0">
+                        <Grid>
+                            <Border x:Name="Indicator" Height="35" Background="#2636ECC0" BorderBrush="#4FD5B4" BorderThickness="1" CornerRadius="6" VerticalAlignment="Top">
+                                <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                            </Border>
+                            <StackPanel x:Name="Categories"/>
+                        </Grid>
+                    </ScrollViewer>
+                    <Border Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="{StaticResource Line}" Padding="6,0,0,0">
+                        <Grid>
+                            <ListBox x:Name="Tiles" ScrollViewer.PanningMode="VerticalOnly" Background="Transparent" BorderThickness="0" Padding="0" SelectionChanged="AssetSelected"
+                                     ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                                     ItemContainerStyle="{StaticResource Tile}" AutomationProperties.Name="World assets"/>
+                            <TextBlock x:Name="NoAssets" Margin="10,14" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+                <Button Grid.Row="5" Margin="14,10,14,16" Style="{StaticResource StudioSecondaryAction}" IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True" ToolTip="Import is unavailable in this release">
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="M12,2 V16 M7,11 L12,16 17,11 M2,15 V21 H22 V15"/><TextBlock Margin="10,0,0,0" Text="Import 3D Model"/></StackPanel>
+                </Button>
+            </Grid>
+        </Grid>
+        <Thumb Grid.Column="1" Width="5" Cursor="SizeWE" x:Name="AssetResize" Focusable="True" DragDelta="ResizeAssets" KeyDown="ResizeKeys" AutomationProperties.Name="Resize assets">
+            <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" BorderBrush="#566170" BorderThickness="0,0,1,0"/></ControlTemplate></Thumb.Template>
+        </Thumb>
+        <Grid Grid.Column="2" ClipToBounds="True" SizeChanged="ViewportResized">
+            <Border x:Name="Stage" Background="#363B40" ClipToBounds="True" Focusable="True"
+                    AutomationProperties.Name="Laboratory viewport" Cursor="Arrow" MouseDown="PointerDown" MouseMove="PointerMove"
+                    MouseUp="PointerUp" MouseWheel="Wheel" KeyDown="Navigate" LostMouseCapture="LostPointer">
+                <Viewport3D x:Name="Scene" ClipToBounds="False" IsHitTestVisible="False" RenderOptions.EdgeMode="Aliased">
+                    <Viewport3D.Camera><PerspectiveCamera x:Name="Lens" FieldOfView="74" NearPlaneDistance=".035" FarPlaneDistance="100" UpDirection="0,0,1"/></Viewport3D.Camera>
+                </Viewport3D>
+            </Border>
+            <Canvas x:Name="Overlay" ClipToBounds="True" IsHitTestVisible="False"/>
+            <Canvas x:Name="Dimensions" ClipToBounds="True"/>
+            <Canvas><TextBox x:Name="DirectValue" Visibility="Collapsed" Width="106" Style="{StaticResource LabField}" LostKeyboardFocus="DimensionLost" KeyDown="DimensionKey"/></Canvas>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0">
+                <Button x:Name="ShowAssets" Visibility="Collapsed" Style="{StaticResource StudioSecondaryAction}" Click="ToggleAssets" Content="Assets  »" Margin="0,0,6,0"/>
+                <ComboBox x:Name="LabAngle" Width="126" MinHeight="32" SelectedIndex="0" SelectionChanged="AngleChanged" AutomationProperties.Name="Camera angle">
+                    <ComboBoxItem>Perspective</ComboBoxItem><ComboBoxItem>Top</ComboBoxItem><ComboBoxItem>Front</ComboBoxItem><ComboBoxItem>Side</ComboBoxItem><ComboBoxItem IsEnabled="False">Free orbit</ComboBoxItem><ComboBoxItem>Fit room</ComboBoxItem><ComboBoxItem>Reset</ComboBoxItem>
+                </ComboBox>
+            </StackPanel>
+            <Border x:Name="ViewTools" Background="#F20D141F" CornerRadius="7" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,10,0,0" Padding="6,4">
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="LabSelect" Style="{StaticResource Tool}" Click="SetTool" Background="{StaticResource Mint}" Foreground="#0D121B" ToolTip="Select room and orbit" AutomationProperties.Name="Select"><Path Style="{StaticResource StudioLineIcon}" Data="M3,2 L19,12 12,13 16,20 12,22 8,14 3,18 Z"/></Button>
+                    <Button x:Name="LabPan" Style="{StaticResource Tool}" Click="SetTool" ToolTip="Move (W)" AutomationProperties.Name="Move"><Path Style="{StaticResource StudioLineIcon}" Data="M12,2 V22 M2,12 H22 M8,6 L12,2 16,6 M18,8 L22,12 18,16 M6,8 L2,12 6,16 M8,18 L12,22 16,18"/></Button>
+                    <Button x:Name="LabReset" Style="{StaticResource Tool}" Click="SetTool" ToolTip="Rotate (E)" AutomationProperties.Name="Rotate"><Path Style="{StaticResource StudioLineIcon}" Data="M4,9 A9,9 0 1 1 6,19 M4,3 V10 H11"/></Button>
+                    <Button x:Name="LabFit" Style="{StaticResource Tool}" Click="SetTool" ToolTip="Scale (R) · center for uniform scale" AutomationProperties.Name="Scale"><Path Style="{StaticResource StudioLineIcon}" Data="M2,9 V2 H9 M15,2 H22 V9 M2,15 V22 H9 M15,22 H22 V15 M5,19 L19,5"/></Button>
+                    <Button x:Name="LabSnap" Style="{StaticResource Tool}" Click="ToggleSnap" ToolTip="Toggle snapping" AutomationProperties.Name="Snap"><Path Style="{StaticResource StudioLineIcon}" Data="M4,2 V14 A8,8 0 0 0 20,14 V2 H15 V14 A3,3 0 0 1 9,14 V2 Z M4,8 H9 M15,8 H20"/></Button>
+                    <Button x:Name="LabGrid" Style="{StaticResource Tool}" Click="ToggleGrid" ToolTip="Toggle metre grid" AutomationProperties.Name="Grid"><Path Style="{StaticResource StudioLineIcon}" Data="M2,2 H22 V22 H2 Z M9,2 V22 M15,2 V22 M2,9 H22 M2,15 H22"/></Button>
+                </StackPanel>
+            </Border>
+            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,11,0">
+                <Button x:Name="ShowInspector" Visibility="Collapsed" Style="{StaticResource StudioSecondaryAction}" Click="ToggleInspector" Content="«  Inspector"/>
+                <Canvas x:Name="Cube" Width="62" Height="64" HorizontalAlignment="Right" ToolTip="Choose a face to change view"/>
+            </StackPanel>
+            <Canvas x:Name="Ruler" Height="30" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="18,0,0,14" IsHitTestVisible="False"/>
+        </Grid>
+        <Grid Grid.Column="3" x:Name="InspectorClip" Width="281" ClipToBounds="True">
+            <Border BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Width="281" HorizontalAlignment="Left">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Height="42" Margin="14,0,6,0">
+                        <TextBlock x:Name="InspectorTitle" Text="Asset preview" Style="{StaticResource SectionTitle}"/>
+                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button x:Name="FavoriteAsset" Style="{StaticResource Tool}" Click="Favorite" AutomationProperties.Name="Toggle favorite" ToolTip="Toggle favorite">
+                                <Path x:Name="FavoriteStar" Data="{StaticResource Star}" Style="{StaticResource StudioLineIcon}"/>
+                            </Button>
+                            <Button x:Name="HideInspector" Style="{StaticResource Tool}" Width="21" Click="ToggleInspector" AutomationProperties.Name="Collapse inspector" ToolTip="Collapse inspector">
+                                <Path Style="{StaticResource StudioLineIcon}" Width="12" Data="M2,2 L8,8 2,14 M10,2 L16,8 10,14"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="14,0" Visibility="{Binding Visibility,ElementName=EditPanel}" IsEnabled="{Binding IsEnabled,ElementName=Editable}">
+                        <Button x:Name="SavePreset" Click="SaveCustom" Style="{StaticResource StudioPrimaryAction}" Background="{StaticResource Mint}" Margin="0,6,0,3" MinHeight="38">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource StudioLineIcon}" Data="M6,2 H18 V22 L12,17 6,22 Z" Stroke="#0D121B" Margin="0,0,8,0"/>
+                                <TextBlock Text="Save to My Library" Foreground="#0D121B"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ResetEquipment" Style="{StaticResource Tool}" Width="Auto" Click="ResetCustom" Margin="0,3">
+                            <TextBlock Text="Reset to defaults" TextDecorations="Underline"/>
+                        </Button>
+                    </StackPanel>
+                    <ScrollViewer x:Name="InspectorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <StackPanel x:Name="RobotInspector" Visibility="Collapsed" Margin="14,5">
+                                <TextBlock x:Name="RobotInspectorName" Text="Tello" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="Initial pose" Margin="0,10,0,4"/>
+                                <UniformGrid Columns="2">
+                                    <TextBlock Text="X (m)"/><TextBox x:Name="RobotX" Style="{StaticResource LabField}" LostKeyboardFocus="PoseEdited" KeyDown="FieldKey"/>
+                                    <TextBlock Text="Y (m)"/><TextBox x:Name="RobotY" Style="{StaticResource LabField}" LostKeyboardFocus="PoseEdited" KeyDown="FieldKey"/>
+                                    <TextBlock Text="Z (m) · auto"/><TextBox x:Name="RobotZ" Style="{StaticResource LabField}" IsReadOnly="True"/>
+                                    <TextBlock Text="Heading (°)"/><TextBox x:Name="RobotHeading" Style="{StaticResource LabField}" LostKeyboardFocus="PoseEdited" KeyDown="FieldKey"/>
+                                </UniformGrid>
+                                <Button x:Name="ResetPose" Style="{StaticResource MiniAction}" Click="ResetRobot" Content="Reset pose"/>
+                                <Button x:Name="RemoveRobot" Style="{StaticResource MiniAction}" Click="RemoveWorldRobot" Content="Remove from world"/>
+                            </StackPanel>
+                            <StackPanel x:Name="Detail">
+                                <UserControl x:Name="Turntable" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Height="205" Background="{StaticResource StudioBackdrop}" ClipToBounds="True" Focusable="True" Cursor="Hand"
+                                      ToolTip="Drag or use arrow keys to rotate. Double-click to reset." AutomationProperties.Name="Rotate asset"
+                                      MouseLeftButtonDown="StartTurn" MouseLeftButtonUp="EndTurn" MouseMove="Turn" KeyDown="TurnKeys">
+                                    <Grid>
+                                    <Ellipse VerticalAlignment="Bottom" Margin="2,0,2,6" Height="54" Fill="{StaticResource Contact}"/>
+                                    <Viewport3D x:Name="Preview" IsHitTestVisible="False"><ModelVisual3D x:Name="Product"/></Viewport3D>
+                                    </Grid>
+                                </UserControl>
+                                <StackPanel Margin="14,12,14,0">
+                                    <TextBlock x:Name="AssetTitle" FontSize="20" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="AssetCategory" Foreground="#C3CCD7" Margin="0,2,0,12"/>
+                                    <TextBlock x:Name="HubAvailability" Text="Included in My Library" Foreground="{StaticResource Mint}" Visibility="Collapsed" Margin="0,0,0,10"/>
+                                    <Border Height="1" Background="#66727E" Margin="0,0,0,5"/>
+                                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="3,4">
+                                        <Grid><TextBlock Text="Width"/><TextBlock x:Name="AssetWidth" HorizontalAlignment="Right"/></Grid>
+                                    </Border>
+                                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="3,4">
+                                        <Grid><TextBlock Text="Height"/><TextBlock x:Name="AssetHeight" HorizontalAlignment="Right"/></Grid>
+                                    </Border>
+                                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="3,4">
+                                        <Grid><TextBlock Text="Depth"/><TextBlock x:Name="AssetDepth" HorizontalAlignment="Right"/></Grid>
+                                    </Border>
+                                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="3,4">
+                                        <Grid><TextBlock Text="Collision"/><TextBlock x:Name="AssetCollision" HorizontalAlignment="Right"/></Grid>
+                                    </Border>
+                                    <StackPanel x:Name="PresetActions" Visibility="Collapsed" Margin="0,8,0,0">
+                                        <TextBox x:Name="PresetName" Style="{StaticResource LabField}" MaxLength="64" AutomationProperties.Name="Library name"/>
+                                        <UniformGrid Columns="3">
+                                            <Button x:Name="RenamePreset" Click="ManagePreset" Style="{StaticResource MiniAction}" Content="Rename"/>
+                                            <Button x:Name="CopyPreset" Click="ManagePreset" Style="{StaticResource MiniAction}" Content="Copy"/>
+                                            <Button x:Name="DeletePreset" Click="ManagePreset" Style="{StaticResource MiniAction}" Content="Delete"/>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                    <Button x:Name="PlaceAsset" Style="{StaticResource StudioPrimaryAction}" Background="{StaticResource Mint}" Margin="0,16,0,5"
+                                            Click="StartPlacement" ToolTip="Click a surface to place. Escape cancels.">
+                                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="{StaticResource IconAdd}"/><TextBlock Margin="9,0,0,0" Text="Place in world"/></StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel x:Name="EditPanel" Visibility="Collapsed" Margin="12,4,12,0">
+                                <DockPanel Margin="0,1,0,7">
+                                    <Border DockPanel.Dock="Right" x:Name="CustomBadge" Margin="4,2,5,2" BorderBrush="{StaticResource Mint}" BorderThickness="1" CornerRadius="6" Padding="10,1">
+                                        <TextBlock Text="Custom" Foreground="{StaticResource Mint}" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBox x:Name="ObjectName" FontSize="19" FontWeight="SemiBold" Background="Transparent" BorderThickness="0" Padding="1" MinHeight="28" MaxLength="64" LostKeyboardFocus="NameEdited" KeyDown="FieldKey" AutomationProperties.Name="Object name"/>
+                                </DockPanel>
+                                <TextBlock Visibility="Collapsed" x:Name="ObjectCategory" Foreground="#C3CCD7" Margin="1,0,0,9"/>
+                                <StackPanel x:Name="Editable">
+                                    <Expander x:Name="TransformSection" Header="Transform" Style="{StaticResource StudioDisclosure}" Expanded="ExpandEditor">
+                                        <StackPanel>
+                                            <Grid x:Name="NumbersGrid">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="64"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                                <TextBlock Grid.Column="1" HorizontalAlignment="Center" FontWeight="Bold" Foreground="#FF5867" Text="X"/>
+                                                <TextBlock Grid.Column="2" HorizontalAlignment="Center" FontWeight="Bold" Foreground="#36E99B" Text="Y"/>
+                                                <TextBlock Grid.Column="3" HorizontalAlignment="Center" FontWeight="Bold" Foreground="#4EAAFF" Text="Z"/>
+                                            </Grid>
+                                            <TextBlock x:Name="LiveSize" Style="{StaticResource StudioSupporting}" Margin="1,3,0,4"/>
+                                            <DockPanel Margin="0,3">
+                                                <ComboBox DockPanel.Dock="Right" x:Name="SnapStep" Width="83" SelectedIndex="1" MinHeight="28" AutomationProperties.Name="Translation step">
+                                                    <ComboBoxItem>0.01 m</ComboBoxItem><ComboBoxItem>0.10 m</ComboBoxItem><ComboBoxItem>0.25 m</ComboBoxItem><ComboBoxItem>0.50 m</ComboBoxItem>
+                                                </ComboBox>
+                                                <ToggleButton x:Name="Snap" Width="49" Style="{StaticResource StudioSwitch}" IsChecked="True" AutomationProperties.Name="Snap to grid"/>
+                                                <TextBlock VerticalAlignment="Center" FontSize="12" Text="Snap to grid" Margin="6,0"/>
+                                            </DockPanel>
+                                            <DockPanel Margin="0,4">
+                                                <ComboBox x:Name="Space" Width="83" SelectedIndex="0" MinHeight="28" AutomationProperties.Name="Coordinate system">
+                                                    <ComboBoxItem>World</ComboBoxItem><ComboBoxItem>Local</ComboBoxItem>
+                                                </ComboBox>
+                                                <ComboBox x:Name="AngleStep" SelectedIndex="1" Width="65" MinHeight="28" Margin="4,0" ToolTip="Rotation step">
+                                                    <ComboBoxItem>5°</ComboBoxItem><ComboBoxItem>15°</ComboBoxItem><ComboBoxItem>45°</ComboBoxItem><ComboBoxItem>90°</ComboBoxItem>
+                                                </ComboBox>
+                                                <ComboBox x:Name="ScaleStep" SelectedIndex="1" MinHeight="28" ToolTip="Scale step">
+                                                    <ComboBoxItem>1%</ComboBoxItem><ComboBoxItem>10%</ComboBoxItem><ComboBoxItem>25%</ComboBoxItem>
+                                                </ComboBox>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                    <Expander x:Name="GeometrySection" Expanded="ExpandEditor" Collapsed="SectionClosed" Header="Geometry" Style="{StaticResource StudioDisclosure}" IsExpanded="True">
+                                        <StackPanel>
+                                            <StackPanel x:Name="ParamRows"/>
+                                            <StackPanel x:Name="MoreRows" Visibility="Collapsed"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,5">
+                                                <ToggleButton x:Name="ShowDimensions" Style="{StaticResource StudioSwitch}" Width="48" IsChecked="True" Click="DimensionsChanged" AutomationProperties.Name="Show dimensions"/>
+                                                <TextBlock Text="Show dimensions" FontSize="13" Margin="8,0" VerticalAlignment="Center"/>
+                                                <Button x:Name="MoreGeometry" Style="{StaticResource Tool}" Width="55" MinHeight="24" Content="More" FontSize="12"
+                                                        AutomationProperties.Name="More dimensions" Click="ToggleMoreDimensions"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="GeometryNote" Foreground="#C3CCD7" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12"/>
+                                        </StackPanel>
+                                    </Expander>
+                                    <Expander x:Name="Appearance" Expanded="ExpandEditor" Header="Appearance" IsExpanded="True" Style="{StaticResource StudioDisclosure}">
+                                        <StackPanel>
+                                            <StackPanel x:Name="RegionRows"/>
+                                            <StackPanel x:Name="PickerPanel" Visibility="Collapsed">
+                                        <ComboBox x:Name="PaintRegion" SelectionChanged="RegionSelected" AutomationProperties.Name="Material region"/>
+                                            <Border x:Name="Palette" Height="88" Margin="0,6" MouseLeftButtonDown="PickColor" MouseMove="PickMove" MouseLeftButtonUp="EndPick" Cursor="Cross">
+                                                <Grid IsHitTestVisible="False">
+                                                    <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="White"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+                                                    <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000"/><GradientStop Color="Black" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+                                                    <Ellipse x:Name="PickerPoint" Width="9" Height="9" Stroke="White" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                                                </Grid>
+                                            </Border>
+                                            <Slider x:Name="Hue" Minimum="0" Maximum="359" ValueChanged="HueChanged" AutomationProperties.Name="Hue" Margin="0,4">
+                                                <Slider.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="Red" Offset="0.000"/><GradientStop Color="Yellow" Offset="0.167"/><GradientStop Color="Lime" Offset="0.333"/><GradientStop Color="Cyan" Offset="0.500"/><GradientStop Color="Blue" Offset="0.667"/><GradientStop Color="Magenta" Offset="0.833"/><GradientStop Color="Red" Offset="1.000"/></LinearGradientBrush></Slider.Background>
+                                            </Slider>
+                                            <DockPanel><TextBox x:Name="PaintHex" Width="79" Style="{StaticResource LabField}" MaxLength="7" KeyDown="FieldKey" LostKeyboardFocus="PaintEdited" AutomationProperties.Name="HEX"/>
+                                                <UniformGrid Columns="3"><TextBox x:Name="PaintRed" Style="{StaticResource LabField}" MaxLength="3" KeyDown="FieldKey" LostKeyboardFocus="PaintEdited" AutomationProperties.Name="Red"/><TextBox x:Name="PaintGreen" Style="{StaticResource LabField}" MaxLength="3" KeyDown="FieldKey" LostKeyboardFocus="PaintEdited" AutomationProperties.Name="Green"/><TextBox x:Name="PaintBlue" Style="{StaticResource LabField}" MaxLength="3" KeyDown="FieldKey" LostKeyboardFocus="PaintEdited" AutomationProperties.Name="Blue"/></UniformGrid>
+                                            </DockPanel>
+                                            <WrapPanel x:Name="Presets" Margin="0,4"/>
+                                            <WrapPanel x:Name="RecentPaint"/>
+                                            <Button x:Name="RestorePaint" Style="{StaticResource MiniAction}" Content="Restore colors" Click="ResetPaint"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                    <Expander Header="Material" x:Name="MaterialSection" Style="{StaticResource StudioDisclosure}" Expanded="ExpandEditor">
+                                        <StackPanel>
+                                            <StackPanel x:Name="FinishRows"/>
+                                            <TextBlock Text="Visual finish only. Contact physics is unchanged." Foreground="#C3CCD7" TextWrapping="Wrap" Margin="0,4"/>
+                                        </StackPanel>
+                                    </Expander>
+                                    <Expander x:Name="Markers" Expanded="ExpandEditor" Header="Markers" Style="{StaticResource StudioDisclosure}">
+                                        <StackPanel>
+                                            <ComboBox x:Name="MarkerList" SelectionChanged="MarkerSelected" AutomationProperties.Name="Gate markers"/>
+                                            <UniformGrid x:Name="MarkerMountActions" Columns="3" Margin="0,4">
+                                                <Button x:Name="AddTag" Style="{StaticResource MiniAction}" Content="Add" Click="NewMarker" ToolTip="Pick or drag onto a supported surface"/>
+                                                <Button x:Name="CopyTag" Style="{StaticResource MiniAction}" Content="Copy" Click="NewMarker"/>
+                                                <Button x:Name="RemoveTag" Style="{StaticResource MiniAction}" Content="Remove" Click="RemoveMarker"/>
+                                            </UniformGrid>
+                                            <StackPanel x:Name="MarkerFields">
+                                                <Button x:Name="MoveTag" Style="{StaticResource MiniAction}" Click="NewMarker" Content="Reposition on surface"/>
+                                                <UniformGrid x:Name="RailOptions" Columns="2" Margin="0,4">
+                                                    <ComboBox x:Name="Rail" SelectionChanged="MarkerOption" AutomationProperties.Name="Rail">
+                                                        <ComboBoxItem>Left</ComboBoxItem><ComboBoxItem>Bottom</ComboBoxItem><ComboBoxItem>Right</ComboBoxItem><ComboBoxItem>Top</ComboBoxItem>
+                                                    </ComboBox>
+                                                    <ComboBox x:Name="Face" SelectionChanged="MarkerOption" AutomationProperties.Name="Surface">
+                                                        <ComboBoxItem>Front</ComboBoxItem><ComboBoxItem>Rear</ComboBoxItem><ComboBoxItem>Upper</ComboBoxItem><ComboBoxItem>Lower</ComboBoxItem><ComboBoxItem>Left</ComboBoxItem><ComboBoxItem>Right</ComboBoxItem>
+                                                    </ComboBox>
+                                                </UniformGrid>
+                                                <ComboBox x:Name="TagFamily" SelectionChanged="MarkerOption" AutomationProperties.Name="Marker family" Margin="0,4"/>
+                                                <Image x:Name="TagPreview" Width="82" Height="82" HorizontalAlignment="Left" Margin="2,4" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Marker preview"/>
+                                                <UniformGrid Columns="2">
+                                    <TextBlock x:Name="TagIdRange" Text="ID" VerticalAlignment="Center"/><TextBox x:Name="TagId" Style="{StaticResource LabField}" TextChanged="MarkerPreviewChanged" LostKeyboardFocus="MarkerEdited" KeyDown="FieldKey" AutomationProperties.Name="TagId"/>
+                                    <TextBlock Text="Size (m)" VerticalAlignment="Center"/><TextBox x:Name="TagSize" Style="{StaticResource LabField}" LostKeyboardFocus="MarkerEdited" KeyDown="FieldKey" AutomationProperties.Name="TagSize"/>
+                                    <TextBlock Text="Local U (m)" VerticalAlignment="Center"/><TextBox x:Name="TagU" Style="{StaticResource LabField}" LostKeyboardFocus="MarkerEdited" KeyDown="FieldKey" AutomationProperties.Name="TagU"/>
+                                    <TextBlock Text="Local V (m)" VerticalAlignment="Center"/><TextBox x:Name="TagV" Style="{StaticResource LabField}" LostKeyboardFocus="MarkerEdited" KeyDown="FieldKey" AutomationProperties.Name="TagV"/>
+                                    <TextBlock Text="Rotation (°)" VerticalAlignment="Center"/><TextBox x:Name="TagAngle" Style="{StaticResource LabField}" LostKeyboardFocus="MarkerEdited" KeyDown="FieldKey" AutomationProperties.Name="TagAngle"/>
+                                    <TextBlock Text="Plate rim (m)" VerticalAlignment="Center"/><TextBox x:Name="TagMargin" Style="{StaticResource LabField}" LostKeyboardFocus="MarkerEdited" KeyDown="FieldKey" AutomationProperties.Name="TagMargin"/>
+                                                </UniformGrid>
+                                                <CheckBox x:Name="Plate" Content="Mounting plate" Click="MarkerOption" Margin="2,6"/>
+                                                <TextBlock x:Name="TagWarning" Foreground="{DynamicResource StatusWarning}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+
+                                    <UniformGrid Columns="2" Margin="0,6,0,0">
+                                        <Button x:Name="DuplicateAsset" Style="{StaticResource MiniAction}" Click="Duplicate" ToolTip="Ctrl+D">
+                                            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="M3,15 V2 H15 V6 M7,7 H20 V20 H7 Z" Width="15" Height="15" Margin="0,0,6,0"/><TextBlock Text="Duplicate"/></StackPanel>
+                                        </Button>
+                                        <Button x:Name="DeleteAsset" Style="{StaticResource MiniAction}" Click="Delete" ToolTip="Delete">
+                                            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="M2,6 H22 M8,6 V2 H16 V6 M5,6 L6,21 H18 L19,6 M10,10 V17 M14,10 V17" Width="15" Height="15" Margin="0,0,6,0"/><TextBlock Text="Delete"/></StackPanel>
+                                        </Button>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock x:Name="NoSelection" Margin="14,10" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Text="Choose an asset to preview."/>
+                            <StackPanel Margin="14,14">
+                                <Border Background="#54606E" Height="1" Margin="0,0,0,12"/>
+                                <TextBlock Text="Scene" Style="{StaticResource SectionTitle}" FontSize="17"/>
+                                <StackPanel x:Name="Hierarchy" Margin="0,6,0,0"/>
+                                <Button x:Name="RoomNode" Click="SelectRoom" Style="{StaticResource StudioSecondaryAction}" HorizontalContentAlignment="Left" Margin="0,10,0,4">
+                                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="M2,6 L12,1 22,6 12,11 Z M2,11 L12,16 22,11 M2,16 L12,21 22,16"/><TextBlock Margin="10,0,0,0" Text="Empty Laboratory"/></StackPanel>
+                                </Button>
+                                <TextBlock x:Name="RoomSize" Visibility="Collapsed" Text="16 × 16 m   ·   Static" Margin="4,6,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

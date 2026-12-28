@@ -1,0 +1,52 @@
+{
+  "schema_version": 2,
+  "component_id": "ryze-tello-forward-camera",
+  "manufacturer": "Ryze Tech",
+  "model": "Tello forward camera",
+  "component_type": "camera",
+  "category": "stock",
+  "source": {
+    "kind": "manufacturer",
+    "url": "https://www.ryzerobotics.com/tello/specs",
+    "note": "Ryze standard Tello specifications, Camera section. Nose location is shown on page 4 of the Tello User Manual v1.2 (https://dl-cdn.ryzerobotics.com/downloads/Tello/20180404/Tello_User_Manual_V1.2_EN.pdf). The imager supplier and module identifier are undocumented."
+  },
+  "dimensions_lwh_m": null,
+  "mass_kg": null,
+  "specifications": {
+    "still_width_px": 2592,
+    "still_height_px": 1936,
+    "video_width_px": 1280,
+    "video_height_px": 720,
+    "video_frame_rate_fps": 30,
+    "field_of_view_deg": 82.6,
+    "field_of_view_axis": null,
+    "electronic_image_stabilization": true,
+    "lens_intrinsics": null
+  },
+  "compatibility": {
+    "ryze_tello": {
+      "status": "compatible",
+      "reason": "Ryze lists and illustrates the built-in camera on the standard Tello.",
+      "mounting": {
+        "position_m": null,
+        "orientation_wxyz": null,
+        "interfaces": {
+          "mechanical": "Built into the nose, facing forward.",
+          "electrical": null
+        }
+      }
+    }
+  },
+  "sdk_access": {
+    "version": "1.3.0.0",
+    "source_url": "https://dl-cdn.ryzerobotics.com/downloads/tello/20180910/Tello%20SDK%20Documentation%20EN_1.3.pdf",
+    "reason": "The SDK defines one live stream on UDP 11111, with no camera selector or still capture command. App photo and recording specs do not establish the SDK stream's exact crop or stabilization.",
+    "video_roles": [
+      "forward"
+    ],
+    "commands": [
+      "streamon",
+      "streamoff"
+    ]
+  }
+}

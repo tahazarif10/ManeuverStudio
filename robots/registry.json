@@ -1,0 +1,40 @@
+{
+  "default_model_id": "quadrotor",
+  "models": [
+    {
+      "model_id": "quadrotor",
+      "display_name": "Quadcopter",
+      "manifest": "robots/quadrotor/robot.json",
+      "scene": "scene.xml",
+      "camera_roles": ["downward", "forward"],
+      "sensors": ["imu", "downward_range"],
+      "controller_interfaces": ["python_mission", "python_direct_rotor", "native_sil1", "native_sil2"]
+    },
+    {
+      "model_id": "ryze_tello",
+      "display_name": "Ryze Tello",
+      "experimental": true,
+      "manifest": "robots/tello/robot.json",
+      "scene": "robots/tello/scene.xml",
+      "camera_roles": ["forward"],
+      "sensors": ["downward_range"],
+      "built_in_sensors": ["downward_range"],
+      "controller_interfaces": ["python_mission", "tello_sdk"],
+      "starter_mission": "missions/tello_validation.py",
+      "built_in_battery_mass_kg": 0.025,
+      "stock_components": [
+        "components/profiles/ryze-tello-flight-battery.json",
+        "components/profiles/ryze-tello-forward-camera.json",
+        "components/profiles/ryze-tello-vision-positioning-system.json",
+        "components/profiles/ryze-tello-downward-tof.json",
+        "components/profiles/ryze-tello-imu.json"
+      ],
+      "accessory_components": [
+        "components/profiles/ryze-tello-3044p-propellers.json",
+        "components/profiles/ryze-tello-propeller-guards.json"
+      ],
+      "dimensions_mm": [98, 92.5, 41],
+      "preview_azimuth_offset_deg": 110
+    }
+  ]
+}

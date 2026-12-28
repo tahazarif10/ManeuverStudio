@@ -1,0 +1,8 @@
+<mujocoinclude>
+  <actuator>
+    <motor site="rotor_fl" gear="0 0 1 0 0 0.02" ctrlrange="0 8"/>
+    <motor site="rotor_fr" gear="0 0 1 0 0 -0.02" ctrlrange="0 8"/>
+    <motor site="rotor_rr" gear="0 0 1 0 0 0.02" ctrlrange="0 8"/>
+    <motor site="rotor_rl" gear="0 0 1 0 0 -0.02" ctrlrange="0 8"/>
+  </actuator>
+</mujocoinclude>

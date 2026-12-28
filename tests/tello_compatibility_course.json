@@ -1,0 +1,7 @@
+[
+  {"kind":"gate","x":2.55,"y":0.14,"z":0.66,"opening_width_m":1.30,"opening_height_m":0.92,"april_tag":{"marker_id":17,"size_m":0.22,"mount":"top-center"}},
+  {"kind":"gate","x":4.20,"y":-1.58,"z":1.24,"opening_width_m":0.55,"yaw_deg":-17,"april_tag":{"marker_id":43,"size_m":0.27,"mount":"top-center"}},
+  {"kind":"gate","x":4.20,"y":1.58,"z":1.24,"opening_width_m":0.55,"yaw_deg":19,"april_tag":{"family":"tag25h9","marker_id":9,"size_m":0.28,"mount":"top-center"}},
+  {"kind":"gate","x":4.20,"y":-0.66,"z":1.24,"opening_width_m":0.55,"yaw_deg":13,"april_tag":{"family":"tag16h5","marker_id":5,"size_m":0.22,"mount":"top-center"}},
+  {"kind":"gate","x":4.20,"y":0.66,"z":1.24,"opening_width_m":0.55,"yaw_deg":-17,"april_tag":{"family":"tag36h10","marker_id":25,"size_m":0.26,"mount":"top-center"}}
+]

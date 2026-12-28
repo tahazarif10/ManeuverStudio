@@ -1,0 +1,257 @@
+<mujoco model="Empty Laboratory">
+  <custom>
+    <!-- Image basename and physical tile width in metres. -->
+    <text name="lab_floor" data="epoxy 4"/>
+    <text name="lab_plain" data="plain-epoxy 4"/>
+    <text name="lab_panel" data="concrete 2"/>
+    <text name="lab_glass" data="frosted 2"/>
+    <text name="lab_ceiling" data="soffit 2"/>
+  </custom>
+  <asset>
+    <material name="lab_floor" rgba=".48 .49 .49 1" specular=".06" shininess=".12"/>
+    <material name="lab_panel" rgba=".53 .525 .51 1" specular=".12" shininess=".35"/>
+    <material name="lab_joint" rgba=".24 .24 .235 1" specular=".12" shininess=".35"/>
+    <material name="lab_base" rgba=".25 .26 .255 1" specular=".12" shininess=".35"/>
+    <material name="lab_glass" rgba=".81 .86 .87 1" specular=".12" shininess=".35" emission=".5"/>
+    <material name="lab_steel" rgba=".20 .21 .21 1" specular=".12" shininess=".35"/>
+    <material name="lab_ceiling" rgba=".54 .525 .51 1" specular=".12" shininess=".35"/>
+    <material name="lab_strip" rgba=".18 .91 .77 1" specular=".12" shininess=".35" emission=".8"/>
+    <material name="lab_lamp" rgba="1 .97 .90 1" specular=".12" shininess=".35" emission=".8"/>
+  </asset>
+  <worldbody>
+    <body name="lab_floor">
+      <geom name="ground" type="box" material="lab_floor" pos="0 0 -0.08" size="8.18 8.18 0.08"/>
+    </body>
+    <body name="lab_north">
+      <geom name="north_substrate" type="box" material="lab_joint" pos="0 8.1 2.7" size="8.15 0.06 2.7"/>
+      <geom name="north_plinth0" type="box" material="lab_base" pos="-7 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip0" type="box" material="lab_strip" pos="-7 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel0_0" type="box" material="lab_panel" pos="-7 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel0_1" type="box" material="lab_panel" pos="-7 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass0" type="box" material="lab_glass" pos="-7 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb0" type="box" material="lab_steel" pos="-7.98 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_plinth1" type="box" material="lab_base" pos="-5 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip1" type="box" material="lab_strip" pos="-5 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel1_0" type="box" material="lab_panel" pos="-5 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel1_1" type="box" material="lab_panel" pos="-5 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass1" type="box" material="lab_glass" pos="-5 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb1" type="box" material="lab_steel" pos="-5.98 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_plinth2" type="box" material="lab_base" pos="-3 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip2" type="box" material="lab_strip" pos="-3 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel2_0" type="box" material="lab_panel" pos="-3 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel2_1" type="box" material="lab_panel" pos="-3 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass2" type="box" material="lab_glass" pos="-3 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb2" type="box" material="lab_steel" pos="-3.98 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_plinth3" type="box" material="lab_base" pos="-1 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip3" type="box" material="lab_strip" pos="-1 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel3_0" type="box" material="lab_panel" pos="-1 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel3_1" type="box" material="lab_panel" pos="-1 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass3" type="box" material="lab_glass" pos="-1 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb3" type="box" material="lab_steel" pos="-1.98 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_plinth4" type="box" material="lab_base" pos="1 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip4" type="box" material="lab_strip" pos="1 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel4_0" type="box" material="lab_panel" pos="1 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel4_1" type="box" material="lab_panel" pos="1 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass4" type="box" material="lab_glass" pos="1 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb4" type="box" material="lab_steel" pos="0.02 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_plinth5" type="box" material="lab_base" pos="3 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip5" type="box" material="lab_strip" pos="3 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel5_0" type="box" material="lab_panel" pos="3 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel5_1" type="box" material="lab_panel" pos="3 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass5" type="box" material="lab_glass" pos="3 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb5" type="box" material="lab_steel" pos="2.02 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_plinth6" type="box" material="lab_base" pos="5 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip6" type="box" material="lab_strip" pos="5 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel6_0" type="box" material="lab_panel" pos="5 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel6_1" type="box" material="lab_panel" pos="5 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass6" type="box" material="lab_glass" pos="5 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb6" type="box" material="lab_steel" pos="4.02 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_plinth7" type="box" material="lab_base" pos="7 8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="north_strip7" type="box" material="lab_strip" pos="7 7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="north_panel7_0" type="box" material="lab_panel" pos="7 8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="north_panel7_1" type="box" material="lab_panel" pos="7 8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="north_glass7" type="box" material="lab_glass" pos="7 8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="north_jamb7" type="box" material="lab_steel" pos="6.02 8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="north_sill" type="box" material="lab_steel" pos="0 8.01 4.45" size="8 0.04 0.035"/>
+      <geom name="north_lintel" type="box" material="lab_steel" pos="0 8.005 5.31" size="8 0.045 0.06"/>
+    </body>
+    <body name="lab_south">
+      <geom name="south_substrate" type="box" material="lab_joint" pos="0 -8.1 2.7" size="8.15 0.06 2.7"/>
+      <geom name="south_plinth0" type="box" material="lab_base" pos="-7 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip0" type="box" material="lab_strip" pos="-7 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel0_0" type="box" material="lab_panel" pos="-7 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel0_1" type="box" material="lab_panel" pos="-7 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass0" type="box" material="lab_glass" pos="-7 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb0" type="box" material="lab_steel" pos="-7.98 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_plinth1" type="box" material="lab_base" pos="-5 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip1" type="box" material="lab_strip" pos="-5 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel1_0" type="box" material="lab_panel" pos="-5 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel1_1" type="box" material="lab_panel" pos="-5 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass1" type="box" material="lab_glass" pos="-5 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb1" type="box" material="lab_steel" pos="-5.98 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_plinth2" type="box" material="lab_base" pos="-3 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip2" type="box" material="lab_strip" pos="-3 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel2_0" type="box" material="lab_panel" pos="-3 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel2_1" type="box" material="lab_panel" pos="-3 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass2" type="box" material="lab_glass" pos="-3 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb2" type="box" material="lab_steel" pos="-3.98 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_plinth3" type="box" material="lab_base" pos="-1 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip3" type="box" material="lab_strip" pos="-1 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel3_0" type="box" material="lab_panel" pos="-1 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel3_1" type="box" material="lab_panel" pos="-1 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass3" type="box" material="lab_glass" pos="-1 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb3" type="box" material="lab_steel" pos="-1.98 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_plinth4" type="box" material="lab_base" pos="1 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip4" type="box" material="lab_strip" pos="1 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel4_0" type="box" material="lab_panel" pos="1 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel4_1" type="box" material="lab_panel" pos="1 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass4" type="box" material="lab_glass" pos="1 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb4" type="box" material="lab_steel" pos="0.02 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_plinth5" type="box" material="lab_base" pos="3 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip5" type="box" material="lab_strip" pos="3 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel5_0" type="box" material="lab_panel" pos="3 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel5_1" type="box" material="lab_panel" pos="3 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass5" type="box" material="lab_glass" pos="3 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb5" type="box" material="lab_steel" pos="2.02 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_plinth6" type="box" material="lab_base" pos="5 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip6" type="box" material="lab_strip" pos="5 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel6_0" type="box" material="lab_panel" pos="5 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel6_1" type="box" material="lab_panel" pos="5 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass6" type="box" material="lab_glass" pos="5 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb6" type="box" material="lab_steel" pos="4.02 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_plinth7" type="box" material="lab_base" pos="7 -8.02 0.31" size="0.9955 0.02 0.31"/>
+      <geom name="south_strip7" type="box" material="lab_strip" pos="7 -7.9975 0.49" size="0.998 0.0025 0.016"/>
+      <geom name="south_panel7_0" type="box" material="lab_panel" pos="7 -8.02 1.576" size="0.996 0.02 0.95"/>
+      <geom name="south_panel7_1" type="box" material="lab_panel" pos="7 -8.02 3.48" size="0.996 0.02 0.95"/>
+      <geom name="south_glass7" type="box" material="lab_glass" pos="7 -8.0325 4.87" size="0.975 0.0075 0.395"/>
+      <geom name="south_jamb7" type="box" material="lab_steel" pos="6.02 -8.016 4.87" size="0.0215 0.026 0.43"/>
+      <geom name="south_sill" type="box" material="lab_steel" pos="0 -8.01 4.45" size="8 0.04 0.035"/>
+      <geom name="south_lintel" type="box" material="lab_steel" pos="0 -8.005 5.31" size="8 0.045 0.06"/>
+    </body>
+    <body name="lab_east">
+      <geom name="east_substrate" type="box" material="lab_joint" pos="8.1 0 2.7" size="0.06 8.15 2.7"/>
+      <geom name="east_plinth0" type="box" material="lab_base" pos="8.02 -7 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip0" type="box" material="lab_strip" pos="7.9975 -7 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel0_0" type="box" material="lab_panel" pos="8.02 -7 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel0_1" type="box" material="lab_panel" pos="8.02 -7 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass0" type="box" material="lab_glass" pos="8.0325 -7 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb0" type="box" material="lab_steel" pos="8.016 -7.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_plinth1" type="box" material="lab_base" pos="8.02 -5 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip1" type="box" material="lab_strip" pos="7.9975 -5 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel1_0" type="box" material="lab_panel" pos="8.02 -5 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel1_1" type="box" material="lab_panel" pos="8.02 -5 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass1" type="box" material="lab_glass" pos="8.0325 -5 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb1" type="box" material="lab_steel" pos="8.016 -5.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_plinth2" type="box" material="lab_base" pos="8.02 -3 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip2" type="box" material="lab_strip" pos="7.9975 -3 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel2_0" type="box" material="lab_panel" pos="8.02 -3 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel2_1" type="box" material="lab_panel" pos="8.02 -3 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass2" type="box" material="lab_glass" pos="8.0325 -3 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb2" type="box" material="lab_steel" pos="8.016 -3.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_plinth3" type="box" material="lab_base" pos="8.02 -1 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip3" type="box" material="lab_strip" pos="7.9975 -1 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel3_0" type="box" material="lab_panel" pos="8.02 -1 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel3_1" type="box" material="lab_panel" pos="8.02 -1 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass3" type="box" material="lab_glass" pos="8.0325 -1 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb3" type="box" material="lab_steel" pos="8.016 -1.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_plinth4" type="box" material="lab_base" pos="8.02 1 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip4" type="box" material="lab_strip" pos="7.9975 1 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel4_0" type="box" material="lab_panel" pos="8.02 1 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel4_1" type="box" material="lab_panel" pos="8.02 1 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass4" type="box" material="lab_glass" pos="8.0325 1 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb4" type="box" material="lab_steel" pos="8.016 0.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_plinth5" type="box" material="lab_base" pos="8.02 3 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip5" type="box" material="lab_strip" pos="7.9975 3 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel5_0" type="box" material="lab_panel" pos="8.02 3 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel5_1" type="box" material="lab_panel" pos="8.02 3 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass5" type="box" material="lab_glass" pos="8.0325 3 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb5" type="box" material="lab_steel" pos="8.016 2.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_plinth6" type="box" material="lab_base" pos="8.02 5 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip6" type="box" material="lab_strip" pos="7.9975 5 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel6_0" type="box" material="lab_panel" pos="8.02 5 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel6_1" type="box" material="lab_panel" pos="8.02 5 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass6" type="box" material="lab_glass" pos="8.0325 5 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb6" type="box" material="lab_steel" pos="8.016 4.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_plinth7" type="box" material="lab_base" pos="8.02 7 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="east_strip7" type="box" material="lab_strip" pos="7.9975 7 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="east_panel7_0" type="box" material="lab_panel" pos="8.02 7 1.576" size="0.02 0.996 0.95"/>
+      <geom name="east_panel7_1" type="box" material="lab_panel" pos="8.02 7 3.48" size="0.02 0.996 0.95"/>
+      <geom name="east_glass7" type="box" material="lab_glass" pos="8.0325 7 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="east_jamb7" type="box" material="lab_steel" pos="8.016 6.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="east_sill" type="box" material="lab_steel" pos="8.01 0 4.45" size="0.04 8 0.035"/>
+      <geom name="east_lintel" type="box" material="lab_steel" pos="8.005 0 5.31" size="0.045 8 0.06"/>
+    </body>
+    <body name="lab_west">
+      <geom name="west_substrate" type="box" material="lab_joint" pos="-8.1 0 2.7" size="0.06 8.15 2.7"/>
+      <geom name="west_plinth0" type="box" material="lab_base" pos="-8.02 -7 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip0" type="box" material="lab_strip" pos="-7.9975 -7 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel0_0" type="box" material="lab_panel" pos="-8.02 -7 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel0_1" type="box" material="lab_panel" pos="-8.02 -7 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass0" type="box" material="lab_glass" pos="-8.0325 -7 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb0" type="box" material="lab_steel" pos="-8.016 -7.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_plinth1" type="box" material="lab_base" pos="-8.02 -5 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip1" type="box" material="lab_strip" pos="-7.9975 -5 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel1_0" type="box" material="lab_panel" pos="-8.02 -5 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel1_1" type="box" material="lab_panel" pos="-8.02 -5 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass1" type="box" material="lab_glass" pos="-8.0325 -5 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb1" type="box" material="lab_steel" pos="-8.016 -5.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_plinth2" type="box" material="lab_base" pos="-8.02 -3 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip2" type="box" material="lab_strip" pos="-7.9975 -3 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel2_0" type="box" material="lab_panel" pos="-8.02 -3 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel2_1" type="box" material="lab_panel" pos="-8.02 -3 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass2" type="box" material="lab_glass" pos="-8.0325 -3 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb2" type="box" material="lab_steel" pos="-8.016 -3.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_plinth3" type="box" material="lab_base" pos="-8.02 -1 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip3" type="box" material="lab_strip" pos="-7.9975 -1 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel3_0" type="box" material="lab_panel" pos="-8.02 -1 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel3_1" type="box" material="lab_panel" pos="-8.02 -1 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass3" type="box" material="lab_glass" pos="-8.0325 -1 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb3" type="box" material="lab_steel" pos="-8.016 -1.98 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_plinth4" type="box" material="lab_base" pos="-8.02 1 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip4" type="box" material="lab_strip" pos="-7.9975 1 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel4_0" type="box" material="lab_panel" pos="-8.02 1 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel4_1" type="box" material="lab_panel" pos="-8.02 1 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass4" type="box" material="lab_glass" pos="-8.0325 1 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb4" type="box" material="lab_steel" pos="-8.016 0.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_plinth5" type="box" material="lab_base" pos="-8.02 3 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip5" type="box" material="lab_strip" pos="-7.9975 3 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel5_0" type="box" material="lab_panel" pos="-8.02 3 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel5_1" type="box" material="lab_panel" pos="-8.02 3 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass5" type="box" material="lab_glass" pos="-8.0325 3 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb5" type="box" material="lab_steel" pos="-8.016 2.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_plinth6" type="box" material="lab_base" pos="-8.02 5 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip6" type="box" material="lab_strip" pos="-7.9975 5 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel6_0" type="box" material="lab_panel" pos="-8.02 5 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel6_1" type="box" material="lab_panel" pos="-8.02 5 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass6" type="box" material="lab_glass" pos="-8.0325 5 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb6" type="box" material="lab_steel" pos="-8.016 4.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_plinth7" type="box" material="lab_base" pos="-8.02 7 0.31" size="0.02 0.9955 0.31"/>
+      <geom name="west_strip7" type="box" material="lab_strip" pos="-7.9975 7 0.49" size="0.0025 0.998 0.016"/>
+      <geom name="west_panel7_0" type="box" material="lab_panel" pos="-8.02 7 1.576" size="0.02 0.996 0.95"/>
+      <geom name="west_panel7_1" type="box" material="lab_panel" pos="-8.02 7 3.48" size="0.02 0.996 0.95"/>
+      <geom name="west_glass7" type="box" material="lab_glass" pos="-8.0325 7 4.87" size="0.0075 0.975 0.395"/>
+      <geom name="west_jamb7" type="box" material="lab_steel" pos="-8.016 6.02 4.87" size="0.026 0.0215 0.43"/>
+      <geom name="west_sill" type="box" material="lab_steel" pos="-8.01 0 4.45" size="0.04 8 0.035"/>
+      <geom name="west_lintel" type="box" material="lab_steel" pos="-8.005 0 5.31" size="0.045 8 0.06"/>
+    </body>
+    <body name="lab_roof">
+      <geom name="ceiling" type="box" material="lab_ceiling" pos="0 0 5.45" size="8.12 8.12 0.06"/>
+      <geom name="beam0" type="box" material="lab_steel" pos="-7 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led0" type="box" material="lab_lamp" pos="-6.11 0 5.38" size="0.038 7.94 0.014"/>
+      <geom name="beam1" type="box" material="lab_steel" pos="-5 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led1" type="box" material="lab_lamp" pos="-4.11 0 5.38" size="0.038 7.94 0.014"/>
+      <geom name="beam2" type="box" material="lab_steel" pos="-3 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led2" type="box" material="lab_lamp" pos="-2.11 0 5.38" size="0.038 7.94 0.014"/>
+      <geom name="beam3" type="box" material="lab_steel" pos="-1 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led3" type="box" material="lab_lamp" pos="-0.11 0 5.38" size="0.038 7.94 0.014"/>
+      <geom name="beam4" type="box" material="lab_steel" pos="1 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led4" type="box" material="lab_lamp" pos="1.89 0 5.38" size="0.038 7.94 0.014"/>
+      <geom name="beam5" type="box" material="lab_steel" pos="3 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led5" type="box" material="lab_lamp" pos="3.89 0 5.38" size="0.038 7.94 0.014"/>
+      <geom name="beam6" type="box" material="lab_steel" pos="5 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led6" type="box" material="lab_lamp" pos="5.89 0 5.38" size="0.038 7.94 0.014"/>
+      <geom name="beam7" type="box" material="lab_steel" pos="7 0 5.28" size="0.066 8.02 0.11"/>
+      <geom name="led7" type="box" material="lab_lamp" pos="7.89 0 5.38" size="0.038 7.94 0.014"/>
+    </body>
+  </worldbody>
+</mujoco>

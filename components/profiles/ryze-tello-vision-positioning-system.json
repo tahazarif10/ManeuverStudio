@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "component_id": "ryze-tello-vision-positioning-system",
+  "manufacturer": "Ryze Tech",
+  "model": "Tello Vision Positioning System",
+  "component_type": "vision_positioning_system",
+  "category": "stock",
+  "source": {
+    "kind": "manufacturer",
+    "url": "https://dl-cdn.ryzerobotics.com/downloads/Tello/20180404/Tello_User_Manual_V1.2_EN.pdf",
+    "note": "Tello User Manual v1.2, pages 4 and 7–8. The assembly includes the underside camera and 3D infrared module. Sensor suppliers and identifiers are undocumented."
+  },
+  "dimensions_lwh_m": null,
+  "mass_kg": null,
+  "specifications": {
+    "positioning_camera_present": true,
+    "infrared_module_present": true,
+    "operating_altitude_min_m": 0.3,
+    "operating_altitude_max_m": 10.0,
+    "best_altitude_min_m": 0.3,
+    "best_altitude_max_m": 6.0,
+    "positioning_camera_resolution": null,
+    "positioning_camera_frame_rate_fps": null,
+    "positioning_camera_field_of_view_deg": null
+  },
+  "compatibility": {
+    "ryze_tello": {
+      "status": "compatible",
+      "reason": "Ryze documents this built-in system for position hold on the standard Tello.",
+      "mounting": {
+        "position_m": null,
+        "orientation_wxyz": null,
+        "interfaces": {
+          "mechanical": "On the underside of the aircraft.",
+          "electrical": null
+        }
+      }
+    }
+  },
+  "sdk_access": {
+    "version": "1.3.0.0",
+    "source_url": "https://dl-cdn.ryzerobotics.com/downloads/tello/20180910/Tello%20SDK%20Documentation%20EN_1.3.pdf",
+    "reason": "The positioning camera is internal. SDK 1.3 defines no raw frames, optical-flow output or internal positioning estimate. Scalar range access is recorded in the ToF profile."
+  }
+}

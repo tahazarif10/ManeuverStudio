@@ -1,0 +1,26 @@
+{
+  "component_id": "tattu-taa23003s75x6",
+  "schema_version": 1,
+  "category": "battery",
+  "manufacturer": "Tattu",
+  "model": "2300 mAh 11.1 V 75C 3S1P LiPo",
+  "sku": "TAA23003S75X6",
+  "source": {
+    "kind": "manufacturer",
+    "url": "https://gensace.de/products/tattu-2300mah-11-1v-75c-3s1p-lipo-battery-pack-with-xt60"
+  },
+  "specification": {
+    "chemistry": "LiPo",
+    "configuration": "3S1P",
+    "nominal_voltage_v": 11.1,
+    "capacity_ah": 2.3,
+    "approximate_mass_kg": 0.163,
+    "approximate_dimensions_lwh_m": [
+      0.107,
+      0.034,
+      0.022
+    ],
+    "advertised_discharge_c": 75,
+    "connector": "XT60"
+  }
+}

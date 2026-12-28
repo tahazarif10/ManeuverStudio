@@ -1,0 +1,89 @@
+<mujocoinclude>
+  <!-- Original standard Tello approximation. SI units. Rotor sweep is separate from shell envelope. -->
+  <body name="tello" pos="0 0 0.021">
+    <freejoint/>
+    <!-- Hidden mass and collision proxies. Dry 55 g plus independently modeled 25 g battery. -->
+    <geom name="airframe" rgba="0 0 0 0" group="3" type="box"
+          pos="0 0 -0.0005" size="0.0365 0.016 0.012" mass="0.022"/>
+    <geom name="stock_battery" rgba="0 0 0 0" group="3" type="box" pos="-0.013 0 -0.001" size="0.024 0.012 0.0065"
+          mass="0.025" contype="0" conaffinity="0"/>
+    <!-- Rotor axes and contact proxies follow the estimated display-asset datums. -->
+    <geom name="arm_fl" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="0.0075 0.0145 -0.0047 0.03795 0.0407 -0.0025" size="0.0017" mass="0.0014"/>
+    <geom name="brace_fl" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="0.0295 0.0139 -0.004 0.0415 0.0397 -0.0022" size="0.0012" mass="0.0006"/>
+    <geom name="motor_fl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 0.044 0.001475" size="0.00425 0.010125" mass="0.0035"/>
+    <geom name="motor_hoop_fl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 0.044 -0.00255" size="0.005 0.00275" mass="0.001"/>
+    <geom name="motor_mount_fl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 0.044 -0.0124" size="0.00464 0.0049" mass="0"/>
+    <geom name="foot_fl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 0.044 -0.01845" size="0.00415 0.00155" mass="0.001"/>
+    <geom name="prop_inertia_fl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 0.044 0.0162" size="0.027 0.0016" mass="0.00075" contype="0" conaffinity="0"/>
+    <site name="rotor_fl" pos="0.04125 0.044 0.0162" size="0.001" rgba="0 0 0 0"/>
+    <geom name="arm_fr" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="0.0075 -0.0145 -0.0047 0.03795 -0.0407 -0.0025" size="0.0017" mass="0.0014"/>
+    <geom name="brace_fr" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="0.0295 -0.0139 -0.004 0.0415 -0.0397 -0.0022" size="0.0012" mass="0.0006"/>
+    <geom name="motor_fr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 -0.044 0.001475" size="0.00425 0.010125" mass="0.0035"/>
+    <geom name="motor_hoop_fr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 -0.044 -0.00255" size="0.005 0.00275" mass="0.001"/>
+    <geom name="motor_mount_fr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 -0.044 -0.0124" size="0.00464 0.0049" mass="0"/>
+    <geom name="foot_fr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 -0.044 -0.01845" size="0.00415 0.00155" mass="0.001"/>
+    <geom name="prop_inertia_fr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="0.04125 -0.044 0.0162" size="0.027 0.0016" mass="0.00075" contype="0" conaffinity="0"/>
+    <site name="rotor_fr" pos="0.04125 -0.044 0.0162" size="0.001" rgba="0 0 0 0"/>
+    <geom name="arm_rr" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="-0.0075 -0.0145 -0.0047 -0.03795 -0.0407 -0.0025" size="0.0017" mass="0.0014"/>
+    <geom name="brace_rr" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="-0.0295 -0.0139 -0.004 -0.0415 -0.0397 -0.0022" size="0.0012" mass="0.0006"/>
+    <geom name="motor_rr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 -0.044 0.001475" size="0.00425 0.010125" mass="0.0035"/>
+    <geom name="motor_hoop_rr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 -0.044 -0.00255" size="0.005 0.00275" mass="0.001"/>
+    <geom name="motor_mount_rr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 -0.044 -0.0124" size="0.00464 0.0049" mass="0"/>
+    <geom name="foot_rr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 -0.044 -0.01845" size="0.00415 0.00155" mass="0.001"/>
+    <geom name="prop_inertia_rr" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 -0.044 0.0162" size="0.027 0.0016" mass="0.00075" contype="0" conaffinity="0"/>
+    <site name="rotor_rr" pos="-0.04125 -0.044 0.0162" size="0.001" rgba="0 0 0 0"/>
+    <geom name="arm_rl" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="-0.0075 0.0145 -0.0047 -0.03795 0.0407 -0.0025" size="0.0017" mass="0.0014"/>
+    <geom name="brace_rl" rgba="0 0 0 0" group="3" type="capsule"
+          fromto="-0.0295 0.0139 -0.004 -0.0415 0.0397 -0.0022" size="0.0012" mass="0.0006"/>
+    <geom name="motor_rl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 0.044 0.001475" size="0.00425 0.010125" mass="0.0035"/>
+    <geom name="motor_hoop_rl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 0.044 -0.00255" size="0.005 0.00275" mass="0.001"/>
+    <geom name="motor_mount_rl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 0.044 -0.0124" size="0.00464 0.0049" mass="0"/>
+    <geom name="foot_rl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 0.044 -0.01845" size="0.00415 0.00155" mass="0.001"/>
+    <geom name="prop_inertia_rl" rgba="0 0 0 0" group="3" type="cylinder"
+          pos="-0.04125 0.044 0.0162" size="0.027 0.0016" mass="0.00075" contype="0" conaffinity="0"/>
+    <site name="rotor_rl" pos="-0.04125 0.044 0.0162" size="0.001" rgba="0 0 0 0"/>
+
+    <!-- Massless Blender display geometry, kept separate from contact and inertia. -->
+    <geom class="tello_visual" name="visual_cap" type="mesh" mesh="tello_mesh_cap" material="tello_cap"/>
+    <geom class="tello_visual" name="visual_frame" type="mesh" mesh="tello_mesh_frame" material="tello_frame"/>
+    <geom class="tello_visual" name="visual_pack" type="mesh" mesh="tello_mesh_pack" material="tello_pack"/>
+    <geom class="tello_visual" name="visual_rubber" type="mesh" mesh="tello_mesh_rubber" material="tello_rubber"/>
+    <geom class="tello_visual" name="visual_metal" type="mesh" mesh="tello_mesh_metal" material="tello_metal"/>
+    <geom class="tello_visual" name="visual_prop_fl" type="mesh" mesh="tello_mesh_prop_fl" material="tello_prop"/>
+    <geom class="tello_visual" name="visual_prop_fr" type="mesh" mesh="tello_mesh_prop_fr" material="tello_prop"/>
+    <geom class="tello_visual" name="visual_prop_rr" type="mesh" mesh="tello_mesh_prop_rr" material="tello_prop"/>
+    <geom class="tello_visual" name="visual_prop_rl" type="mesh" mesh="tello_mesh_prop_rl" material="tello_prop"/>
+    <geom class="tello_visual" name="visual_glass" type="mesh" mesh="tello_mesh_glass" material="tello_glass"/>
+    <geom class="tello_visual" name="visual_led" type="mesh" mesh="tello_mesh_led" material="tello_led"/>
+
+    <!-- Nose camera -Z looks along body +X. The ToF site +Z looks along body -Z. -->
+    <camera name="tello_forward" pos="0.03705 0.0011 -0.0033" xyaxes="0 -1 0 0 0 1" fovy="46.60"/>
+    <site name="tello_tof" pos="-0.0101 0 -0.0149" quat="0 1 0 0" size="0.0006" rgba="0 0 0 0"/>
+  </body>
+</mujocoinclude>

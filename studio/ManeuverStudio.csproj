@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <Resource Include="Assets/RobotCatalog/camera-module-3-standard.jpg"/>
+    <Resource Include="../robots/tello/scene.xml;../robots/tello/visual_meshes.xml" Link="Assets/Tello/%(Filename)%(Extension)" />
+    <Resource Include="../worlds/laboratory.xml" Link="Assets/Laboratory/room.xml"/>
+    <Resource Include="Assets/Laboratory/*.jpg;Assets/Laboratory/bake-*.png"/>
+    <EmbeddedResource Include="Assets/Laboratory/tag36h11.bin" LogicalName="tag36h11.bin"/>
+    <EmbeddedResource Include="Assets/Laboratory/DICT_4X4_50.bin" LogicalName="DICT_4X4_50.bin"/>
+    <EmbeddedResource Include="Assets/Laboratory/DICT_5X5_100.bin" LogicalName="DICT_5X5_100.bin"/>
+    <Resource Include="Assets/WorldTemplates/*.png"/>
+    <EmbeddedResource Include="../docs/tello-sdk-compatibility.md" LogicalName="TelloSdkReference"/>
+    <Resource Include="Assets/Onboarding/*.png;Assets/Onboarding/*.jpg;Assets/Onboarding/*.json"/>
+    <Content Include="Assets/RobotCatalog/PHOTO-SOURCES.md" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,319 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:ManeuverStudio">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="StudioTheme.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <SolidColorBrush x:Key="WorkspaceProjects" Color="#51E9AC"/>
+    <SolidColorBrush x:Key="WorkspaceRobot" Color="#A476FF"/>
+    <SolidColorBrush x:Key="WorkspaceWorld" Color="#FFB337"/>
+    <SolidColorBrush x:Key="WorkspaceFirmware" Color="#FF7045"/>
+    <SolidColorBrush x:Key="WorkspaceProgramming" Color="#527EFF"/>
+    <SolidColorBrush x:Key="WorkspaceSimulation" Color="#20D8BF"/>
+    <SolidColorBrush x:Key="WorkspaceReview" Color="#E66BD7"/>
+    <SolidColorBrush x:Key="WorkspaceHub" Color="#49C7FF"/>
+    <SolidColorBrush x:Key="WorkspaceLibrary" Color="#BDD96C"/>
+    <SolidColorBrush x:Key="WorkspaceAccent" Color="#51E9AC"/>
+    <SolidColorBrush x:Key="WorkspaceAccentInk" Color="#0D121B"/>
+    <SolidColorBrush x:Key="StatusReady" Color="#46E2B1"/>
+    <SolidColorBrush x:Key="StatusWarning" Color="#FFD176"/>
+    <SolidColorBrush x:Key="StatusDanger" Color="#FF919A"/>
+    <SolidColorBrush x:Key="StatusInfo" Color="#9BCBFF"/>
+    <SolidColorBrush x:Key="DestructiveFill" Color="#B7213B"/>
+    <SolidColorBrush x:Key="DestructiveInk" Color="#FFFFFF"/>
+    <CornerRadius x:Key="StudioControlRadius">6</CornerRadius>
+    <CornerRadius x:Key="StudioPanelRadius">8</CornerRadius>
+    <Thickness x:Key="StudioPanelPadding">16</Thickness>
+    <Thickness x:Key="StudioControlPadding">12,6</Thickness>
+
+    <Geometry x:Key="IconProjects">M2,6 H9 L11,8 H22 V20 H2 Z</Geometry>
+    <Geometry x:Key="IconRobot">M3,6 L12,2 21,6 21,18 12,22 3,18 Z M3,6 L12,10 21,6 M12,10 V22</Geometry>
+    <Geometry x:Key="IconWorld">M2,20 L9,8 13,14 17,5 22,20 Z</Geometry>
+    <Geometry x:Key="IconFirmware">M6,6 H18 V18 H6 Z M9,2 V6 M15,2 V6 M2,9 H6 M2,15 H6 M18,9 H22 M18,15 H22 M9,18 V22 M15,18 V22 M10,10 H14 V14 H10 Z</Geometry>
+    <Geometry x:Key="IconProgramming">M8,6 L2,12 8,18 M16,6 L22,12 16,18 M14,3 L10,21</Geometry>
+    <Geometry x:Key="IconSimulation">M6,3 L21,12 6,21 Z</Geometry>
+    <Geometry x:Key="IconReview">M3,5 H21 V19 H3 Z M8,5 V19 M16,5 V19 M3,10 H8 M16,10 H21 M3,14 H8 M16,14 H21</Geometry>
+    <Geometry x:Key="IconHub">M12,4 A2,2 0 1 1 11.99,4 M5,17 A2,2 0 1 1 4.99,17 M19,17 A2,2 0 1 1 18.99,17 M11,8 L6,17 M13,8 L18,17 M7,19 H17</Geometry>
+    <Geometry x:Key="IconLibrary">M3,4 H7 V20 H3 Z M10,4 H14 V20 H10 Z M17,5 L20,4 23,19 20,20 Z</Geometry>
+    <Geometry x:Key="IconCamera">M3,7 H7 L9,4 H15 L17,7 H21 V20 H3 Z M15.5,13 A3.5,3.5 0 1 1 8.5,13 A3.5,3.5 0 1 1 15.5,13</Geometry>
+    <Geometry x:Key="IconSensor">M3,9 H21 V18 H3 Z M7,13 H9 M15,13 H17 M9,6 Q12,3 15,6</Geometry>
+    <Geometry x:Key="IconAdd">M12,4 V20 M4,12 H20</Geometry>
+    <Geometry x:Key="IconSearch">M15,10 A5,5 0 1 1 5,10 A5,5 0 1 1 15,10 M14,14 L20,20</Geometry>
+    <Geometry x:Key="IconSettings">M5,4 V20 M12,4 V20 M19,4 V20 M2,8 H8 M9,15 H15 M16,8 H22</Geometry>
+    <Geometry x:Key="IconClose">M5,5 L19,19 M19,5 L5,19</Geometry>
+    <Geometry x:Key="IconStop">M6,6 H18 V18 H6 Z</Geometry>
+    <Style x:Key="StudioLineIcon" TargetType="Path">
+        <Setter Property="Width" Value="18"/>
+        <Setter Property="Height" Value="18"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/>
+        <Setter Property="StrokeThickness" Value="1.6"/>
+        <Setter Property="StrokeLineJoin" Value="Round"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style x:Key="StudioText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style x:Key="StudioHero" TargetType="TextBlock" BasedOn="{StaticResource StudioText}">
+        <Setter Property="FontSize" Value="52"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style x:Key="StudioTitle" TargetType="TextBlock" BasedOn="{StaticResource StudioText}">
+        <Setter Property="FontSize" Value="36"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="StudioPanelTitle" TargetType="TextBlock" BasedOn="{StaticResource StudioText}">
+        <Setter Property="FontSize" Value="20"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="StudioBody" TargetType="TextBlock" BasedOn="{StaticResource StudioText}">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+    <Style x:Key="StudioSupporting" TargetType="TextBlock" BasedOn="{StaticResource StudioText}">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    </Style>
+    <Style x:Key="StudioMetric" TargetType="TextBlock" BasedOn="{StaticResource StudioText}">
+        <Setter Property="FontSize" Value="26"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontFamily" Value="Consolas"/>
+    </Style>
+    <Style x:Key="StudioPanel" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Panel}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource StudioPanelRadius}"/>
+        <Setter Property="Padding" Value="{StaticResource StudioPanelPadding}"/>
+    </Style>
+    <Style x:Key="StudioInspector" TargetType="Border" BasedOn="{StaticResource StudioPanel}">
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+        <Setter Property="BorderThickness" Value="1,0,0,0"/>
+        <Setter Property="CornerRadius" Value="0"/>
+    </Style>
+    <DropShadowEffect x:Key="StudioToolbarShadow" Color="#000000" BlurRadius="15" ShadowDepth="3" Opacity=".25"/>
+    <Style x:Key="StudioToolbar" TargetType="Border" BasedOn="{StaticResource StudioPanel}">
+        <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>
+        <Setter Property="Padding" Value="6"/>
+        <Setter Property="Effect" Value="{DynamicResource StudioToolbarShadow}"/>
+    </Style>
+    <Style x:Key="StudioSeparator" TargetType="Border">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Background" Value="{DynamicResource Line}"/>
+    </Style>
+
+    <ControlTemplate x:Key="StudioActionTemplate" TargetType="ButtonBase">
+        <Border x:Name="ActionSurface" Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{StaticResource StudioControlRadius}" SnapsToDevicePixels="True">
+            <Grid>
+                <Border x:Name="Shade" CornerRadius="{StaticResource StudioControlRadius}" Background="Transparent" IsHitTestVisible="False"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True"/>
+            </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Shade" Property="Background" Value="#20FFFFFF"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Shade" Property="Background" Value="#24000000"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="ActionSurface" Property="Opacity" Value=".48"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <Style x:Key="StudioSecondaryAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Template" Value="{StaticResource StudioActionTemplate}"/>
+        <Setter Property="local:StudioMotion.ActionFeedback" Value="True"/>
+        <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="Padding" Value="{StaticResource StudioControlPadding}"/>
+    </Style>
+    <Style x:Key="StudioPrimaryAction" TargetType="Button" BasedOn="{StaticResource StudioSecondaryAction}">
+        <Setter Property="Background" Value="{DynamicResource WorkspaceAccent}"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkspaceAccentInk}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style x:Key="StudioDestructiveAction" TargetType="Button" BasedOn="{StaticResource StudioPrimaryAction}">
+        <Setter Property="Background" Value="{DynamicResource DestructiveFill}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DestructiveInk}"/>
+    </Style>
+    <Style x:Key="StudioIconAction" TargetType="Button" BasedOn="{StaticResource StudioSecondaryAction}">
+        <Setter Property="Width" Value="38"/>
+        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style x:Key="StudioNavigation" TargetType="RadioButton">
+        <Setter Property="Template" Value="{StaticResource StudioActionTemplate}"/>
+        <Setter Property="local:StudioMotion.ActionFeedback" Value="True"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+        <Setter Property="Padding" Value="13,6"/>
+        <Setter Property="MinHeight" Value="39"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>
+                <Setter Property="Foreground" Value="{DynamicResource WorkspaceAccent}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="StudioInput" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource WorkspaceAccent}"/>
+    </Style>
+    <Style x:Key="StudioSearch" TargetType="TextBox" BasedOn="{StaticResource StudioInput}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="SearchBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource StudioControlRadius}">
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Data="{StaticResource IconSearch}" Style="{StaticResource StudioLineIcon}"
+                                  Stroke="{DynamicResource Muted}" Margin="10,0,0,0"/>
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="9,5,8,5" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="SearchBorder" Property="BorderBrush" Value="{DynamicResource Focus}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="SearchBorder" Property="Opacity" Value=".48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="StudioDropdown" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
+        <Setter Property="MinHeight" Value="36"/>
+    </Style>
+    <Style x:Key="StudioSwitch" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <DockPanel Background="Transparent">
+                        <Border x:Name="Track" DockPanel.Dock="Right" Width="40" Height="22" CornerRadius="11"
+                                Background="{DynamicResource ControlSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Margin="10,0,0,0">
+                            <Ellipse x:Name="Thumb" Height="14" Width="14" Fill="{DynamicResource Text}" HorizontalAlignment="Left" Margin="3,0"/>
+                        </Border>
+                        <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource WorkspaceAccent}"/>
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource WorkspaceAccent}"/>
+                            <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource WorkspaceAccentInk}"/>
+                            <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value=".48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="StudioDisclosure" TargetType="Expander">
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <StackPanel>
+                        <Border Style="{StaticResource StudioSeparator}"/>
+                        <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                      FocusVisualStyle="{StaticResource KeyboardFocus}" Foreground="{TemplateBinding Foreground}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <DockPanel Background="Transparent" MinHeight="42">
+                                        <Path x:Name="Chevron" DockPanel.Dock="Right" Margin="8,0,2,0" VerticalAlignment="Center"
+                                              Stroke="{DynamicResource Muted}" StrokeThickness="1.6" Data="M0,0 L4,4 0,8"/>
+                                        <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                                    </DockPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Chevron" Property="Data" Value="M0,0 L4,4 8,0"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                        </ToggleButton>
+                        <Border ClipToBounds="True">
+                            <ContentPresenter ContentSource="Content"
+                                              local:StudioMotion.DisclosureOpen="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"/>
+                        </Border>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="StudioCatalogEntry" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+        <Setter Property="Padding" Value="12"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Tile" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}"
+                            BorderThickness="1" CornerRadius="{StaticResource StudioPanelRadius}">
+                        <DockPanel>
+                            <Border x:Name="Bar" DockPanel.Dock="Left" Width="3" CornerRadius="2" Margin="0,6" Background="Transparent"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ControlSurface}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ControlSurface}"/>
+                            <Setter TargetName="Bar" Property="Background" Value="{DynamicResource WorkspaceAccent}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Tile" Property="Opacity" Value=".48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="StudioSelectionIndicator" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource WorkspaceAccent}"/>
+        <Setter Property="CornerRadius" Value="2"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style x:Key="StudioTooltip" TargetType="ToolTip">
+        <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
+        <Setter Property="Padding" Value="8,5"/>
+    </Style>
+    <Style x:Key="StudioStatusBadge" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>
+        <Setter Property="CornerRadius" Value="5"/>
+        <Setter Property="Padding" Value="8,4"/>
+    </Style>
+</ResourceDictionary>

@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "component_id": "ryze-tello-3044p-propellers",
+  "manufacturer": "Ryze Tech",
+  "model": "3044P",
+  "component_type": "propeller",
+  "category": "replacement",
+  "source": {
+    "kind": "manufacturer",
+    "url": "https://dl-cdn.ryzerobotics.com/downloads/Tello/20180404/Tello_User_Manual_V1.2_EN.pdf",
+    "note": "Tello User Manual v1.2, pages 12–13. Nominal 3-inch diameter from https://www.ryzerobotics.com/tello/specs. Rotation marks from the Propellers section of https://www.ryzerobotics.com/tello/faq."
+  },
+  "dimensions_lwh_m": null,
+  "mass_kg": null,
+  "specifications": {
+    "nominal_diameter_in": 3,
+    "nominal_diameter_m": 0.0762,
+    "nominal_diameter_m_basis": "Converted from 3 inches",
+    "pitch_m": null,
+    "material": null,
+    "rotational_inertia_kg_m2": null
+  },
+  "compatibility": {
+    "ryze_tello": {
+      "status": "compatible",
+      "reason": "Ryze specifies original 3044P replacements. Marked CCW and unmarked CW propellers fit their corresponding motor positions.",
+      "mounting": {
+        "position_m": null,
+        "orientation_wxyz": null,
+        "interfaces": {
+          "mechanical": "On the four motor shafts. Match the cap and motor markings.",
+          "electrical": null
+        }
+      }
+    }
+  },
+  "sdk_access": {
+    "version": "1.3.0.0",
+    "source_url": "https://dl-cdn.ryzerobotics.com/downloads/tello/20180910/Tello%20SDK%20Documentation%20EN_1.3.pdf",
+    "reason": "SDK 1.3 defines no propeller-specific configuration or telemetry."
+  }
+}

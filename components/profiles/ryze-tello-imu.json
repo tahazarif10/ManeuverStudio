@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "component_id": "ryze-tello-imu",
+  "manufacturer": "Ryze Tech",
+  "model": "Tello IMU",
+  "component_type": "imu",
+  "category": "stock",
+  "source": {
+    "kind": "manufacturer",
+    "url": "https://dl-cdn.ryzerobotics.com/downloads/Tello/20180404/Tello_User_Manual_V1.2_EN.pdf",
+    "note": "Tello User Manual v1.2, page 17, documents calibration of the built-in IMU. The chip supplier, part number and exact mounting are undocumented."
+  },
+  "dimensions_lwh_m": null,
+  "mass_kg": null,
+  "specifications": {
+    "raw_sample_rate_hz": null,
+    "accelerometer_range_g": null,
+    "gyroscope_range_deg_per_s": null,
+    "axis_count": null,
+    "bias": null
+  },
+  "compatibility": {
+    "ryze_tello": {
+      "status": "compatible",
+      "reason": "Ryze provides IMU calibration for the standard Tello.",
+      "mounting": {
+        "position_m": null,
+        "orientation_wxyz": null,
+        "interfaces": {
+          "mechanical": null,
+          "electrical": null
+        }
+      }
+    }
+  },
+  "sdk_access": {
+    "version": "1.3.0.0",
+    "source_url": "https://dl-cdn.ryzerobotics.com/downloads/tello/20180910/Tello%20SDK%20Documentation%20EN_1.3.pdf",
+    "reason": "SDK 1.3 reports attitude and acceleration. The acceleration query is labeled angular acceleration with units of 0.001 g, so the guide does not establish a raw sensor format. It specifies no raw gyro stream or IMU calibration command.",
+    "commands": [
+      "attitude?",
+      "acceleration?"
+    ],
+    "state_fields": [
+      "pitch",
+      "roll",
+      "yaw",
+      "agx",
+      "agy",
+      "agz"
+    ]
+  }
+}

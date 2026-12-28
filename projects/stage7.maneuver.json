@@ -1,0 +1,12 @@
+{
+  "version": 9,
+  "robot_model_id": "quadrotor",
+  "mission": "../missions/landing.py",
+  "scenario": {
+    "initial_offset_m": [-0.1, -0.08],
+    "camera_dropout": {
+      "start_s": 5.2,
+      "end_s": 5.9
+    }
+  }
+}

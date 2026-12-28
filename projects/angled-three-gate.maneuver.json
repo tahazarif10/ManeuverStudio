@@ -1,0 +1,42 @@
+{
+  "version": 9,
+  "robot_model_id": "quadrotor",
+  "mission": "..\\missions\\vision_gates.py",
+  "scenario": {
+    "initial_offset_m": [
+      0,
+      -0.3
+    ],
+    "camera_dropout": null
+  },
+  "course": [
+    {
+      "kind": "gate",
+      "x": 1.611,
+      "y": 0.13,
+      "z": 1.65,
+      "yaw_deg": 11.9
+    },
+    {
+      "kind": "gate",
+      "x": 3.797,
+      "y": -0.107,
+      "z": 1.65,
+      "yaw_deg": -15
+    },
+    {
+      "kind": "gate",
+      "x": 5.848,
+      "y": 0.197,
+      "z": 1.65,
+      "yaw_deg": 11
+    },
+    {
+      "kind": "obstacle",
+      "x": 1.1,
+      "y": -1.117,
+      "z": 0.25,
+      "yaw_deg": 23
+    }
+  ]
+}

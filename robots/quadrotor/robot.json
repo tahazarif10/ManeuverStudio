@@ -1,0 +1,21 @@
+{
+  "robot_id": "quadrotor",
+  "schema_version": 1,
+  "root_body": "drone",
+  "cameras": {
+    "downward": "downward",
+    "forward": "forward"
+  },
+  "rotor_actuator_sites": [
+    "rotor_fl",
+    "rotor_fr",
+    "rotor_rr",
+    "rotor_rl"
+  ],
+  "landing_contact_geometries": [
+    "leg_fl",
+    "leg_fr",
+    "leg_rr",
+    "leg_rl"
+  ]
+}

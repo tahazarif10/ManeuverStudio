@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "component_id": "ryze-tello-flight-battery",
+  "manufacturer": "Ryze Tech",
+  "model": "Tello Flight Battery",
+  "component_type": "battery",
+  "category": "stock",
+  "source": {
+    "kind": "manufacturer",
+    "url": "https://dl-cdn.ryzerobotics.com/downloads/Tello/20180404/Tello_User_Manual_V1.2_EN.pdf",
+    "note": "Ryze Tello User Manual v1.2, pages 14–15 and 21. The product name is given without a pack part number."
+  },
+  "dimensions_lwh_m": null,
+  "mass_kg": 0.025,
+  "mass_tolerance_kg": 0.002,
+  "electrical": {
+    "chemistry": "LiPo",
+    "configuration": null,
+    "nominal_voltage_v": 3.8,
+    "capacity_ah": 1.1,
+    "energy_wh": 4.18,
+    "max_charging_power_w": 10
+  },
+  "compatibility": {
+    "ryze_tello": {
+      "status": "compatible",
+      "reason": "The standard Tello manual identifies this as the included Flight Battery and illustrates its installation.",
+      "mounting": {
+        "position_m": null,
+        "orientation_wxyz": null,
+        "interfaces": {
+          "mechanical": "Removable pack in the aircraft's rear battery bay",
+          "electrical": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+<mujocoinclude>
+  <body name="drone" pos="0 0 0.34">
+    <freejoint/>
+    <geom type="box" size="0.12 0.095 0.055" mass="0.55" material="airframe"/>
+    <geom type="capsule" fromto="-0.23 -0.23 0 0.23 0.23 0" size="0.024"
+          mass="0.1" material="airframe"/>
+    <geom type="capsule" fromto="-0.23 0.23 0 0.23 -0.23 0" size="0.024"
+          mass="0.1" material="airframe"/>
+    <geom name="leg_fl" type="capsule" fromto="-0.12 0.12 -0.02 -0.18 0.18 -0.28"
+          size="0.02" mass="0.015" rgba="0.18 0.23 0.3 1"/>
+    <geom name="leg_fr" type="capsule" fromto="0.12 0.12 -0.02 0.18 0.18 -0.28"
+          size="0.02" mass="0.015" rgba="0.18 0.23 0.3 1"/>
+    <geom name="leg_rr" type="capsule" fromto="0.12 -0.12 -0.02 0.18 -0.18 -0.28"
+          size="0.02" mass="0.015" rgba="0.18 0.23 0.3 1"/>
+    <geom name="leg_rl" type="capsule" fromto="-0.12 -0.12 -0.02 -0.18 -0.18 -0.28"
+          size="0.02" mass="0.015" rgba="0.18 0.23 0.3 1"/>
+    <!-- Keep the rotor contact shapes and inertia underneath the motor and blade visuals. -->
+    <geom type="cylinder" pos="0.23 0.23 0.022" size="0.087 0.012" mass="0.06" rgba="0 0 0 0"/>
+    <geom type="cylinder" pos="-0.23 0.23 0.022" size="0.087 0.012" mass="0.06" rgba="0 0 0 0"/>
+    <geom type="cylinder" pos="-0.23 -0.23 0.022" size="0.087 0.012" mass="0.06" rgba="0 0 0 0"/>
+    <geom type="cylinder" pos="0.23 -0.23 0.022" size="0.087 0.012" mass="0.06" rgba="0 0 0 0"/>
+
+    <geom class="decor" type="ellipsoid" pos="-0.01 0 0.045" size="0.15 0.099 0.057" material="fairing"/>
+    <geom class="decor" type="box" pos="-0.037 0 0.097" size="0.055 0.025 0.007" material="airframe"/>
+    <geom class="decor" type="box" pos="0.052 0 0.094" size="0.019 0.032 0.006" material="nav_amber"/>
+    <geom class="decor" type="cylinder" fromto="0.115 0 0.025 0.139 0 0.025" size="0.029" material="airframe"/>
+    <geom class="decor" type="ellipsoid" pos="0.137 0 0.025" size="0.002 0.018 0.018" material="lens"/>
+
+    <geom class="decor" type="cylinder" pos="0.23 0.23 0.022" size="0.038 0.025" material="airframe"/>
+    <geom class="decor" type="cylinder" pos="0.23 -0.23 0.022" size="0.038 0.025" material="airframe"/>
+    <geom class="decor" type="cylinder" pos="-0.23 0.23 0.022" size="0.038 0.025" material="airframe"/>
+    <geom class="decor" type="cylinder" pos="-0.23 -0.23 0.022" size="0.038 0.025" material="airframe"/>
+    <geom class="decor" type="ellipsoid" pos="0.23 0.23 0.052" size="0.088 0.014 0.006" euler="0 0 32" material="propeller"/>
+    <geom class="decor" type="ellipsoid" pos="0.23 -0.23 0.052" size="0.088 0.014 0.006" euler="0 0 -32" material="propeller"/>
+    <geom class="decor" type="ellipsoid" pos="-0.23 0.23 0.052" size="0.088 0.014 0.006" euler="0 0 -32" material="propeller"/>
+    <geom class="decor" type="ellipsoid" pos="-0.23 -0.23 0.052" size="0.088 0.014 0.006" euler="0 0 32" material="propeller"/>
+    <geom class="decor" type="cylinder" pos="0.23 0.23 0.057" size="0.014 0.009" material="nav_amber"/>
+    <geom class="decor" type="cylinder" pos="0.23 -0.23 0.057" size="0.014 0.009" material="nav_amber"/>
+    <geom class="decor" type="cylinder" pos="-0.23 0.23 0.057" size="0.014 0.009" material="nav_red"/>
+    <geom class="decor" type="cylinder" pos="-0.23 -0.23 0.057" size="0.014 0.009" material="nav_red"/>
+    <site name="rotor_fl" pos="0.23 0.23 0.022" size="0.004"/>
+    <site name="rotor_fr" pos="-0.23 0.23 0.022" size="0.004"/>
+    <site name="rotor_rr" pos="-0.23 -0.23 0.022" size="0.004"/>
+    <site name="rotor_rl" pos="0.23 -0.23 0.022" size="0.004"/>
+    <camera name="downward" pos="0 0 -0.065" xyaxes="1 0 0 0 1 0" fovy="70"/>
+    <camera name="forward" pos="0.14 0 0.025" xyaxes="0 -1 0 0 0 1" fovy="100"/>
+  </body>
+</mujocoinclude>

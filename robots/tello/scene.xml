@@ -1,0 +1,51 @@
+<mujoco model="Ryze Tello experimental">
+  <option timestep="0.005" gravity="0 0 -9.81"/>
+  <visual>
+    <global offwidth="640" offheight="480"/>
+    <quality shadowsize="2048" offsamples="4"/>
+    <headlight ambient="0.22 0.24 0.28" diffuse="0.31 0.33 0.36"/>
+    <map znear="0.001"/>
+  </visual>
+  <default>
+    <default class="decor"><geom contype="0" conaffinity="0" mass="0"/></default>
+    <default class="tello_visual"><geom contype="0" conaffinity="0" mass="0" group="1"/></default>
+  </default>
+  <asset>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.22 0.28 0.36" rgb2="0.06 0.08 0.12" width="128" height="128"/>
+    <texture name="floor_grid" type="2d" builtin="checker" rgb1="0.29 0.34 0.40" rgb2="0.24 0.28 0.34" width="128" height="128"/>
+    <material name="floor" texture="floor_grid" texrepeat="8 8"/>
+    <material name="panel" rgba="0.23 0.28 0.36 1"/>
+    <material name="gate_frame" rgba="0.15 0.70 0.80 1" emission="0.32"/>
+    <material name="gate_mount" rgba="0.13 0.17 0.23 1"/>
+    <material name="impact_panel" rgba="0.75 0.36 0.13 1"/>
+    <material name="stripe" rgba="0.78 0.53 0.25 1"/>
+    <material name="tello_cap" rgba=".91 .92 .925 1" specular="0.3" shininess="0.42"/>
+    <material name="tello_frame" rgba=".22 .235 .25 1" specular="0.18" shininess="0.32"/>
+    <material name="tello_pack" rgba=".115 .124 .135 1" specular="0.14" shininess="0.28"/>
+    <material name="tello_rubber" rgba=".095 .10 .105 1" specular="0.055" shininess="0.16"/>
+    <material name="tello_metal" rgba=".53 .55 .57 1" specular="0.66" shininess="0.57"/>
+    <material name="tello_prop" rgba=".16 .17 .185 1" specular="0.115" shininess="0.33"/>
+    <material name="tello_glass" rgba=".047 .094 .122 1" specular="0.87" shininess="0.84"/>
+    <material name="tello_led" rgba=".16 .63 .32 1" specular="0.2" shininess="0.33" emission=".25"/>
+    <include file="visual_meshes.xml"/>
+  </asset>
+  <worldbody>
+    <light name="key" pos="0 -3 6" dir="0.18 0.32 -1" directional="true" castshadow="false" diffuse="0.68 0.62 0.54"/>
+    <light name="fill" pos="5 3 5" dir="-0.35 -0.4 -1" directional="true" castshadow="false"/>
+    <camera name="overview" pos="2.9 -4.7 2.95" xyaxes="0.85 0.53 0 -0.25 0.40 0.88" fovy="44"/>
+    <geom name="ground" type="plane" size="8 8 0.1" material="floor"/>
+    <geom name="hangar_side" type="box" pos="3.2 3.25 1.6" size="5.15 0.08 1.6" material="panel"/>
+    <geom name="hangar_end" type="box" pos="8.35 0.38 1.6" size="0.08 2.96 1.6" material="panel"/>
+    <geom class="decor" type="box" pos="3.0 -1.4 0.001" size="4.65 0.016 0.001" material="stripe"/>
+    <include file="body.xml"/>
+  </worldbody>
+  <actuator>
+    <motor name="thrust_fl" site="rotor_fl" gear="0 0 1 0 0 0.006" ctrlrange="0 0.36"/>
+    <motor name="thrust_fr" site="rotor_fr" gear="0 0 1 0 0 -0.006" ctrlrange="0 0.36"/>
+    <motor name="thrust_rr" site="rotor_rr" gear="0 0 1 0 0 0.006" ctrlrange="0 0.36"/>
+    <motor name="thrust_rl" site="rotor_rl" gear="0 0 1 0 0 -0.006" ctrlrange="0 0.36"/>
+  </actuator>
+  <sensor>
+    <rangefinder name="virtual_range_downward" site="tello_tof"/>
+  </sensor>
+</mujoco>

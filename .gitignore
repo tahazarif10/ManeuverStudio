@@ -10,3 +10,9 @@ __pycache__/
 .env
 .env.local
 /.serena/
+
+# Local test and build output
+/.pytest_cache/
+/.vs/
+/recordings/
+*.log

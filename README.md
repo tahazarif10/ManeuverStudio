@@ -100,6 +100,14 @@ cd ManeuverStudio
 
 Setup checks the pinned dependencies and prints the launch command for `dist\studio\ManeuverStudio.exe`.
 
+## Technical documentation
+
+- [Current architecture and roadmap](ARCHITECTURE.md)
+- [Tello SDK coverage and reproduction steps](docs/tello-sdk-compatibility.md)
+- [Managed Python and dependency pins](installer/managed-python.md)
+
+A 30-minute headless SDK endurance run completed during development. Fifty subsequent start/stop cycles passed, including initialization and airborne cancellation. These results cover the tested paths. Independent release QA is pending.
+
 ## License and feedback
 
 Maneuver Studio is **Source Available** under [PolyForm Shield 1.0.0](LICENSE.md). See the [copyright and branding notice](NOTICE.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
