@@ -14,7 +14,7 @@
 Maneuver Studio is a Windows robotics simulator for writing Python flight controllers and testing them on a simulated Ryze Tello. Configure the robot, build a course, and see how your code responds to onboard video and flight telemetry.
 
 > [!IMPORTANT]
-> **Source publication is planned for December 28–29, 2026.** This repository currently contains the showcase, documentation, and setup scaffolding. The application and simulator source will be published separately when ready. Follow Telegram for full-length demos and troubleshooting walkthroughs.
+> **Maneuver Studio v0.2.0-beta is now available!** The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.0-beta) or follow the quick start below to build from source. A standalone Windows installer is not available yet. Follow Telegram for full-length demos and troubleshooting walkthroughs.
 
 ## From code to flight
 
@@ -62,7 +62,7 @@ This screenshot shows an earlier Flight Review preview. Flight recording remains
 
 ## Compatibility
 
-| Area | Verified in v0.2-dev |
+| Area | Validated during v0.2 development and beta preparation |
 | --- | --- |
 | MuJoCo physics and telemetry | Simulated takeoff, hover, motion, gate crossing and landing with live flight telemetry. |
 | Managed CPython 3.13 and DJITelloPy | Standard `Tello()` scripts connected, queried battery and flew without code changes. Two consecutive runs passed for the takeoff/landing example. |
@@ -72,7 +72,7 @@ This screenshot shows an earlier Flight Review preview. Flight recording remains
 | AprilTag | OpenCV and `pupil_apriltags` detected tags in live onboard video. The showcase used onboard vision for autonomous gate traversal. |
 | World marker families | AprilTag `tag36h11`, ArUco `DICT_4X4_50` and `DICT_5X5_100` passed pattern and detector checks. |
 
-**Pending QA.** Live onboard ArUco validation and final concurrency QA are pending. Python’s `threading`, `queue.Queue`, `asyncio` and executors are available in the managed runtime. End-to-end responsiveness and cancellation under mixed workloads remain to be verified. Serialize SDK commands that expect replies. Hardware-only commands and forward-facing EDU pad detection are unsupported.
+**Known limitations.** Live onboard ArUco validation remains pending. Managed Python supports `threading`, `queue.Queue`, `asyncio` and executors; concurrent workloads and controller cancellation passed targeted tests. Serialize SDK commands that expect replies. Hardware-only commands and forward-facing EDU pad detection are unsupported.
 
 ## Advanced flight control
 
@@ -86,19 +86,25 @@ Develop and test flight-control algorithms using standard DJITelloPy commands or
 | Tello EDU mission pads | Optional EDU profile with downward pad detection, pad-relative coordinates, orientation, navigation and two-pad handoff. |
 | Emergency stop | Motor cutoff and takeoff lockout after an emergency. Restart the simulation to resume flight. |
 
-These capabilities passed focused simulator tests during development. Final live regression testing of the current build remains pending. Forward-facing EDU pad detection and downward SDK video are unavailable. Simulation results do not establish real-world flight safety.
+These capabilities passed focused simulator tests during development and the Tello compatibility suites passed in the independent beta audit. Full GUI workflow coverage remains incomplete. Forward-facing EDU pad detection and downward SDK video are unavailable. Simulation results do not establish real-world flight safety.
 
-## Quick start after source release
+## Quick start — build from source
 
-These commands become usable once the application and simulator source are released. Use Windows x64, Git and PowerShell 5.1 or later with local script execution permitted. First setup requires internet access.
+Use Windows x64, Git and PowerShell 5.1 or later with local script execution permitted. First setup requires internet access. To install the published beta:
 
 ```powershell
-git clone https://github.com/tahazarif10/ManeuverStudio.git
+git clone --branch v0.2.0-beta https://github.com/tahazarif10/ManeuverStudio.git
 cd ManeuverStudio
 .\setup.ps1
 ```
 
-Setup checks the pinned dependencies and prints the launch command for `dist\studio\ManeuverStudio.exe`.
+Setup provisions pinned dependencies and builds the application. When setup succeeds, launch it from the repository directory:
+
+```powershell
+& '.\dist\studio\ManeuverStudio.exe'
+```
+
+[Release notes and source archives](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.0-beta).
 
 ## Technical documentation
 
@@ -106,7 +112,7 @@ Setup checks the pinned dependencies and prints the launch command for `dist\stu
 - [Tello SDK coverage and reproduction steps](docs/tello-sdk-compatibility.md)
 - [Managed Python and dependency pins](installer/managed-python.md)
 
-A 30-minute headless SDK endurance run completed during development. Fifty subsequent start/stop cycles passed, including initialization and airborne cancellation. These results cover the tested paths. Independent release QA is pending.
+A 30-minute headless SDK endurance run completed during development. Fifty subsequent start/stop cycles passed, including initialization and airborne cancellation. The independent beta audit passed 162 of 163 regression tests and all seven Tello compatibility suites. The single packaging failure was corrected and all three targeted packaging tests passed afterward. The full suite was not rerun after that fix. Full GUI workflow testing and further performance validation remain pending.
 
 ## License and feedback
 
