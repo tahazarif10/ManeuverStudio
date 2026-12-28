@@ -53,6 +53,10 @@ def create_renderer(model, *, width, height):
         ) from error
 
 
+class RotorSamples(list):
+    """Per-step actuator controls for live propeller animation without replay tracing."""
+
+
 class Simulation:
     """Owns the physical model and returns OpenCV-ready BGR frames."""
 
@@ -187,6 +191,9 @@ class Simulation:
         return not outage["start_s"] <= time_s < outage["end_s"]
 
     def advance_physics(self, commands, *, sensor_inputs=None):
+        if isinstance(commands, RotorSamples):
+            commands.append(self.data.ctrl.copy())
+            commands = None
         if commands is not None:
             commands.append({
                 "time_s": self.data.time,

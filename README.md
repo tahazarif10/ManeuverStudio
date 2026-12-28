@@ -21,7 +21,7 @@
 Maneuver Studio is a Windows robotics simulator for writing Python flight controllers and testing them on a simulated Ryze Tello. Configure the robot, build a course, and see how your code responds to onboard video and flight telemetry.
 
 > [!IMPORTANT]
-> **Maneuver Studio v0.2.1-beta is now available.** The app starts maximized with standard Windows controls and supports signed incremental updates. Installations from v0.2.0-beta need the new installer once. The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.1-beta) or follow the quick start below to build from source. Follow Telegram for full-length demos and troubleshooting walkthroughs.
+> **Maneuver Studio v0.2.2-beta is now available.** This Physics & Performance Update improves simulated movement and collision handling and reduces idle camera and keyboard work. Display FPS and GPU power draw have not been verified in graphical testing. Installations from v0.2.0-beta need the new installer once. The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.2-beta) or follow the quick start below to build from source. Follow Telegram for full-length demos and troubleshooting walkthroughs.
 
 ## From code to flight
 
@@ -100,7 +100,7 @@ These capabilities passed focused simulator tests during development and the Tel
 Use Windows x64, Git and PowerShell 5.1 or later with local script execution permitted. First setup requires internet access. To install the published beta:
 
 ```powershell
-git clone --branch v0.2.1-beta https://github.com/tahazarif10/ManeuverStudio.git
+git clone --branch v0.2.2-beta https://github.com/tahazarif10/ManeuverStudio.git
 cd ManeuverStudio
 .\setup.ps1
 ```
@@ -111,7 +111,7 @@ Setup provisions pinned dependencies and builds the application. When setup succ
 & '.\dist\studio\ManeuverStudio.exe'
 ```
 
-[Release notes and source archives](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.1-beta).
+[Release notes and source archives](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.2-beta).
 
 ## Technical documentation
 

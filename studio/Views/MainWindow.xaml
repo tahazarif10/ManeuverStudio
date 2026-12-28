@@ -403,8 +403,8 @@
                                            Style="{StaticResource WorkspaceLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
                             <StackPanel x:Name="ScriptControls" Visibility="Collapsed" Margin="0,7,0,0">
-                                <CheckBox x:Name="NativeOpenCvWindows" Content="Native OpenCV Windows" IsChecked="True"
-                                          ToolTip="Use standard HighGUI. Uncheck in Tello SDK mode to integrate a simple preview."/>
+                                <CheckBox x:Name="NativeOpenCvWindows" Content="Native OpenCV Windows" IsChecked="False"
+                                          ToolTip="Open all displays in native windows. By default, the first display uses Onboard Camera."/>
                                 <WrapPanel x:Name="ScriptInterpreterChoices" Margin="0,5,0,0">
                                     <Button Content="Choose Python interpreter" Click="ChooseScriptInterpreter" Margin="0,0,6,0"/>
                                     <Button Content="Use simulator Python" Click="ResetScriptInterpreter"/>
@@ -1352,7 +1352,6 @@
                                           VerticalAlignment="Center" AutomationProperties.Name="Preview camera" SelectionChanged="CameraChanged"/>
                                 </DockPanel>
                             </StackPanel>
-                            <TextBlock DockPanel.Dock="Bottom" x:Name="DetectedTags" FontSize="14" Foreground="#64F3CE" Margin="3,5,0,0"/>
                             <Border Style="{StaticResource Inset}" ClipToBounds="True">
                                 <Grid>
                                     <TextBlock Text="Awaiting camera feed" HorizontalAlignment="Center"
@@ -1672,11 +1671,6 @@
                             <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioLineIcon}" Data="M2,2 H12 L14,4 V14 H2 Z M5,2 V6 H11 V2 M5,14 V9 H11 V14"/><TextBlock Margin="9,0,0,0" Text="Save"/></StackPanel>
                         </Button>
                         <StackPanel Orientation="Horizontal" x:Name="FlightActions" Visibility="Collapsed">
-                            <StackPanel x:Name="RecordingBadge" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Fill="#FFBD57" Width="10" Height="10"/>
-                                <TextBlock Text="Recording" Margin="9,0,20,0"/>
-                                <TextBlock x:Name="FlightClock" FontFamily="Consolas" FontSize="17" Margin="0,0,20,0"/>
-                            </StackPanel>
                             <Button x:Name="FlightStop" Style="{StaticResource StudioSecondaryAction}" Click="StopMission" BorderBrush="#FF737D" AutomationProperties.Name="Stop mission" Padding="16,6">
                                 <StackPanel Orientation="Horizontal"><Rectangle Width="12" Height="12" Fill="#FF737D" RadiusX="2" RadiusY="2"/><TextBlock Margin="10,0,0,0" Text="Stop"/></StackPanel>
                             </Button>

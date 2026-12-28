@@ -28,8 +28,12 @@ def observe_flip(drone, method, axis, sign):
         done.set()
         observer.join()
     assert any(abs(roll) >= 130 for _, roll, _ in states), states
-    before_inversion = [s for s in states[:next(i for i, s in enumerate(states) if abs(s[1]) >= 130)]]
-    assert any(sign * s[axis] >= 22 for s in before_inversion), before_inversion
+    # SDK Euler pitch folds at 90 degrees. Reconstruct the signed pitch
+    # rotation from gravity, then unwrap across the +/-180 degree boundary.
+    pitch, roll = np.radians(np.asarray(states)[:, :2]).T
+    angle = np.arctan2(np.sin(pitch), np.cos(pitch) * np.cos(roll)) if axis == 0 else roll
+    phase = np.degrees(np.unwrap(angle))
+    assert 330 <= sign * (phase[-1] - phase[0]) <= 390, (method.__name__, phase)
     assert abs(drone.get_pitch()) < 12 and abs(drone.get_roll()) < 12 and drone.get_height() > 85
     print(f"PASS {method.__name__}: inversion, direction and stable recovery", flush=True)
 

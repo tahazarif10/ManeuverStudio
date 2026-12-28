@@ -35,7 +35,7 @@ from simulation.model.robot_definition import positive_mass_kg
 from simulation.model.robot_registry import LEGACY_MODEL_ID, get_robot_model
 from simulation.control.native_sil import ForwardCameraStream, NativeController
 from simulation.engine import (
-    SCENE, STEPS_PER_FRAME, GraphicsInitializationError, Simulation, create_renderer,
+    SCENE, STEPS_PER_FRAME, RotorSamples, GraphicsInitializationError, Simulation, create_renderer,
     load_scenario, marker_offset, observe, parse_scenario,
 )
 import mujoco
@@ -867,6 +867,7 @@ class LiveOverview:
         self.poses = ()
         self.update(sim)
         self.stop = Event()
+        self.shared_frames = mmap.mmap(-1, self.CAPACITY, tagname=tag)
         self.thread = Thread(target=self.render, args=(tag, size, sim.drone_id, sim.robot_model_id, course), daemon=True)
         self.thread.start()
 
@@ -897,6 +898,14 @@ class LiveOverview:
             return
         self.stop.set()
         self.thread.join()
+        self.shared_frames.close()
+
+    @property
+    def preview_mask(self):
+        # Reserved overview control byte: bit 0 suppresses forward JPEG,
+        # bit 1 suppresses downward JPEG. Zero preserves standalone consumers.
+        mapping = self.shared_pose if self.shared_pose is not None else self.shared_frames
+        return mapping[20]
 
     def render(self, tag, size, drone_id, robot_model_id, course):
         model = self.model
@@ -914,7 +923,7 @@ class LiveOverview:
         profile_file = open(profile, "w", encoding="ascii") if profile else None
         try:
             camera.resize(sim, size or (640, 480))
-            with mmap.mmap(-1, self.CAPACITY, tagname=tag) as shared:
+            with nullcontext(self.shared_frames) as shared:
                 while not self.stop.is_set():
                     started = time.monotonic()
                     poses = self.poses
@@ -1516,9 +1525,9 @@ def main():
     args.component_configuration = None
     if args.edit_course and args.total_mass_kg is not None:
         parser.error("--total-mass-kg applies to flights")
-    if not args.edit_course and (args.record is None or all(
-            source is None for source in (args.mission, args.native_controller, args.tello_sdk))):
-        parser.error("a flight requires --record and one controller source")
+    if not args.edit_course and all(
+            source is None for source in (args.mission, args.native_controller, args.tello_sdk)):
+        parser.error("a flight requires one controller source")
     args.controller_interface = None
     if not args.edit_course:
         if args.tello_sdk is not None:
@@ -1588,7 +1597,7 @@ def advance_tello_propellers(angles, model, steps):
     """Integrate estimated RPM from the thrust applied at each simulation step."""
     if not steps:
         return angles
-    thrust = np.asarray([step["rotor_ctrl"] for step in steps])
+    thrust = np.asarray(steps if isinstance(steps, RotorSamples) else [step["rotor_ctrl"] for step in steps])
     fraction = np.clip(thrust / model.actuator_ctrlrange[:, 1], 0, 1)
     # Thrust is approximately proportional to RPM squared. 12,000 RPM at
     # full thrust is an uncalibrated visual estimate. Rotor spin opposes
@@ -1640,10 +1649,7 @@ class LaboratoryJudge(CourseJudge):
                 touching.add(self.geometry[other])
             elif sim.model.geom(other).name != "ground":
                 touching.add(0)
-        for index in touching - self.touching:
-            self.collisions += 1
-            self.events.append(dict(kind="collision", object=index, time_s=now))
-        self.touching = touching
+        self.score_contacts(touching, now)
         current = sim.data.qpos[:3]
         for index, center, normal, right, up, ring in self.gates:
             if index in self.crossed:
@@ -1735,7 +1741,7 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
             pads = load_pads(Path(pad_path)) if pad_path else None
             if pads:
                 scene_xml = add_pad_geometry(scene_xml or build_scene(scene, []), pads)
-            flight = stack.enter_context(TelloFlight.open(scene_xml=scene_xml, render=not args.world_poses,
+            flight = stack.enter_context(TelloFlight.open(scene_xml=scene_xml, render=not args.world_poses or not args.forward_map,
                                                            component_configuration=args.component_configuration))
         except (OSError, ValueError) as error:
             print(f"Tello configuration rejected: {error}", file=sys.stderr)
@@ -1764,7 +1770,7 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
             sim.course = CourseJudge(sim, course)
 
         sim.propeller_angles = np.zeros(sim.model.nu)
-        review_view = None if args.world_poses else create_tello_review_view(sim)
+        review_view = None if args.world_poses or not args.record else create_tello_review_view(sim)
         pending, stopped = view_commands if view_commands is not None else (None, Event())
         if args.overview_map:
             view = LiveOverview(sim, args.overview_map, args.preview_size, stopped=stopped,
@@ -1776,7 +1782,8 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
             else:
                 view.pending = pending
 
-        with closing(view), closing(FlightLog(args.record, sim, scene)) as log, ExitStack() as capture_stack:
+        with closing(view), ExitStack() as capture_stack:
+            log = capture_stack.enter_context(closing(FlightLog(args.record, sim, scene))) if args.record else None
             if stopped.is_set():
                 return
             capture = None
@@ -1789,19 +1796,18 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
                            video_enabled=args.tello_video, pads=profile)
             commands = []
             next_frame = 0.0
-            detector = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(
-                cv2.aruco.DICT_APRILTAG_36h11)) if args.tello_video else None
 
             shared = None
             if args.world_poses and args.forward_map:
                 from simulation.studio_forward import StudioForward
-                shared = capture_stack.enter_context(closing(StudioForward(sdk.video, args.forward_map, detector)))
+                shared = capture_stack.enter_context(closing(StudioForward(sdk.video, args.forward_map,
+                                                                          recording=log is not None)))
 
             # The review camera and telemetry retain their original cadence.
             # Only the review worker waits for the matching forward exposure.
             pending_preview = None
             review_data = None
-            if args.world_poses:
+            if args.world_poses and log is not None:
                 from concurrent.futures import ThreadPoolExecutor
                 from simulation.engine import WIDTH, HEIGHT
 
@@ -1827,13 +1833,7 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
                 overview = tello_review_frame(review_view, sample)
                 row = log.record(sample, None, None, steps, forward=forward, overview=overview)
                 frame = flight_frame(sample, row, None, None, None)
-                if shared is None and detector is not None:
-                    corners, ids, _ = detector.detectMarkers(forward)
-                    if ids is not None and len(ids):
-                        frame["tags"] = [int(i) for i in ids.ravel()]
-                        # The recorded image is already written; SDK owns a separate renderer.
-                        cv2.aruco.drawDetectedMarkers(forward, corners, ids, (190, 245, 70))
-                if shared is None:
+                if shared is None and (not args.overview_map or not view.preview_mask & 1):
                     frame["forward"] = encode_preview(forward)
                 if not args.overview_map:
                     frame["overview"] = encode_overview(view.frame(sample), live=True)
@@ -1846,6 +1846,19 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
                 # Continue sampling even before SDK connection and after streamoff.
                 # Same-timestamp requests reuse the future from the physics tick.
                 exposure = shared.capture(sim.data, final=force) if shared is not None else None
+                if log is None:
+                    if not force and sim.data.time + 1e-9 < next_frame:
+                        return
+                    next_frame = sim.data.time + .10
+                    need_preview = shared is None and (not args.overview_map or not view.preview_mask & 1)
+                    forward = sim.frame(sim.forward_camera_id) if need_preview else None
+                    frame = flight_frame(sim, live_course_row(sim), None, forward, None)
+                    if not args.overview_map:
+                        frame["overview"] = encode_overview(view.frame(sim), live=True)
+                        frame["projection"] = projection_packet(view.renderer, view.projection,
+                                                                distance=view.camera.distance, observer=view)
+                    print(json.dumps(frame), file=stream, flush=True)
+                    return
                 if pending_preview is not None:
                     if not force and not pending_preview.done():
                         return
@@ -1898,7 +1911,8 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
                     else:
                         published = sim.module_readings.copy()
                 sim.propeller_angles = advance_tello_propellers(sim.propeller_angles, sim.model, batch)
-                commands.extend(batch)
+                if log is not None:
+                    commands.extend(batch)
                 if args.overview_map:
                     view.update(sim)
                 publish()
@@ -1912,7 +1926,8 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
             else:
                 controller = controller_process(args.tello_sdk, udp, args.tello_video, sensor_snapshot_path=sample_path)
             with controller as child:
-                landed = sdk.serve(lambda: stopped.is_set() or child.poll() is not None, on_batch)
+                landed = sdk.serve(lambda: stopped.is_set() or child.poll() is not None, on_batch,
+                                   batch_factory=list if log is not None else RotorSamples)
                 publish(force=True)
                 if not landed:
                     print("Tello SDK worker disarmed before verified touchdown.", file=sys.stderr)
@@ -1920,6 +1935,10 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
                 if not stopped.is_set() and child.returncode != 0:
                     print(f"Tello SDK controller exited with status {child.returncode}.", file=sys.stderr)
                     raise SystemExit(13)
+
+
+def live_course_row(sim):
+    return {"race": sim.course.take_sample(sim.data.time)} if sim.course is not None else {}
 
 
 def flight_frame(sim, row, onboard, forward, offset):
@@ -1964,7 +1983,10 @@ def run(args, stream, mission, *, pending=None):
             mujoco.mj_forward(sim.model, sim.data)
         if course:
             sim.course = CourseJudge(sim, course)
-        review_view = create_tello_review_view(sim) if sim.robot_model_id == "ryze_tello" else None
+        is_tello = sim.robot_model_id == "ryze_tello"
+        review_view = create_tello_review_view(sim) if is_tello and args.record else None
+        if is_tello and review_view is None:
+            sim.propeller_angles = np.zeros(sim.model.nu)
         if args.overview_map:
             live_overview = LiveOverview(sim, args.overview_map, args.preview_size, course=course,
                                          world_poses=args.world_poses, pending=pending)
@@ -1976,32 +1998,34 @@ def run(args, stream, mission, *, pending=None):
                 overview_camera.pending = pending
             overview_camera.resize(sim, args.preview_size)
         native = isinstance(mission, NativeController)
-        log = FlightLog(args.record, sim, args.robot_model.scene_path, native_sil=native)
+        log = FlightLog(args.record, sim, args.robot_model.scene_path, native_sil=native) if args.record else None
         try:
             steps = 0
             while args.steps is None or steps < args.steps:
                 started = time.monotonic()
                 batch = STEPS_PER_FRAME if args.steps is None else min(STEPS_PER_FRAME, args.steps - steps)
-                commands = []
+                commands = [] if log else RotorSamples() if is_tello else None
                 for _ in range(batch):
                     sim.step(commands)
                 steps += batch
-                if review_view is not None:
+                if is_tello:
                     sim.propeller_angles = advance_tello_propellers(sim.propeller_angles, sim.model, commands)
                 if live_overview:
                     live_overview.update(sim)
-                onboard, center = observe(sim)
+                mask = live_overview.preview_mask if live_overview else 0
+                forward_guidance = not args.low_level_control and callable(sim.guide_forward)
+                downward_guidance = not args.low_level_control and not forward_guidance
+                onboard, center = observe(sim) if log or downward_guidance or not mask & 2 else (None, None)
                 forward = None
-                if camera_stream is not None:
-                    forward = camera_stream.render(sim.data.time)
-                elif sim.forward_camera_id >= 0:
-                    forward = sim.frame(sim.forward_camera_id)
+                if sim.forward_camera_id >= 0 and (log or forward_guidance or not mask & 1):
+                    forward = (camera_stream.render(sim.data.time) if camera_stream is not None
+                               else sim.frame(sim.forward_camera_id))
                 offset = marker_offset(onboard, center)
                 gate = sim.guide(offset, forward)
                 overview = tello_review_frame(review_view, sim) if review_view is not None else None
                 row = log.record(sim, onboard, offset, commands, forward=forward, gate=gate, overview=overview,
-                                 controller_fault=mission.failure_event if native else None)
-                packet = flight_frame(sim, row, onboard, forward, offset)
+                                 controller_fault=mission.failure_event if native else None) if log else live_course_row(sim)
+                packet = flight_frame(sim, row, None if mask & 2 else onboard, None if mask & 1 else forward, offset)
                 if live_overview is None:
                     packet["overview"] = encode_overview(
                         overview_camera.frame(sim) if overview_camera else (
@@ -2013,7 +2037,8 @@ def run(args, stream, mission, *, pending=None):
                 print(json.dumps(packet), file=stream, flush=True)
                 time.sleep(max(0, batch * sim.model.opt.timestep - (time.monotonic() - started)))
         finally:
-            log.close()
+            if log:
+                log.close()
     finally:
         if live_overview is not None:
             live_overview.close()

@@ -135,21 +135,30 @@ public partial class LaboratoryView
             var matrix = Matrix3D.Identity;
             matrix.Rotate(new Quaternion(pose[4],pose[5],pose[6],pose[3]));
             matrix.Translate(new(pose[0],pose[1],pose[2]));
-            transform.Matrix = matrix;
-            contact.Place(pose[0],pose[1],pose[2]);
+            var previous = transform.Matrix;
+            if (previous != matrix)
+            {
+                transform.Matrix = matrix;
+                if (previous.OffsetX != pose[0] || previous.OffsetY != pose[1] || previous.OffsetZ != pose[2])
+                    contact.Place(pose[0],pose[1],pose[2]);
+            }
             foreach (var (index,rotor) in blades)
             {
                 bool spin = pose[11+index] > 0;
                 var visual = spin ? rotor.Disc : rotor.Blade;
                 if (rotor.Hub.Children[0] != visual) rotor.Hub.Children[0] = visual;
-                if (!spin) rotor.Axis.Angle = pose[7+index] * 180 / Math.PI;
+                if (!spin)
+                {
+                    double angle = pose[7+index] * 180 / Math.PI;
+                    if (rotor.Axis.Angle != angle) rotor.Axis.Angle = angle;
+                }
             }
         }
 
         internal void SetView(Point3D eye, Vector3D forward, bool grid)
         {
-            Camera.Position = eye;
-            Camera.LookDirection = forward;
+            if (Camera.Position != eye) Camera.Position = eye;
+            if (Camera.LookDirection != forward) Camera.LookDirection = forward;
             if (!grid) world.EnsurePlainFloor();
             foreach (var (name,visual) in shell)
             {
@@ -211,7 +220,10 @@ public partial class MainWindow
         CompositionTarget.Rendering += AnimateObserverFraming;
     }
 
-    private void AnimateObserverFraming(object? sender, EventArgs e) => DrawObserver();
+    private void AnimateObserverFraming(object? sender, EventArgs e)
+    {
+        if (!suspendVisualFeed && WindowState != WindowState.Minimized && LabObserver.IsVisible) DrawObserver();
+    }
 
     private void StopObserverFraming()
     {

@@ -53,7 +53,8 @@ def assembly(config_json):
             if m.body_rootid[m.geom_bodyid[i]] != root:
                 continue
             name = m.geom(i).name
-            if name == "tello_editor_mount_probe" or name.startswith("editor_probe"):
+            # The editor already exports the matching swept hull under its rotor pivot name.
+            if name == "tello_editor_mount_probe" or name.startswith(("editor_probe", "prop_sweep_")):
                 continue
             mesh = m.geom_type[i] == mj.mjtGeom.mjGEOM_MESH
             material = m.geom_matid[i]

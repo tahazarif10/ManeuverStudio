@@ -200,7 +200,8 @@ class TelloVideo:
                 rgb = renderer.render()
             if (rgb.shape[1], rgb.shape[0]) != self.size:
                 rgb = cv2.resize(rgb, self.size, interpolation=cv2.INTER_AREA)
-            frame = av.VideoFrame.from_ndarray(rgb, format="rgb24")
+            # Each exposure owns its RGB array. PyAV retains that buffer through encoding.
+            frame = av.VideoFrame.from_numpy_buffer(rgb, format="rgb24")
             frame.pts = index
             index += 1
             for packet in codec.encode(frame):

@@ -27,6 +27,53 @@ def receive(udp):
 
 
 class TelloSdkTests(unittest.TestCase):
+    def test_flip_contact_after_clearance_cuts_motors(self):
+        from simulation.model.course import build_scene
+        from simulation.model.robot_registry import get_robot_model
+
+        scene = build_scene(get_robot_model("ryze_tello").scene_path, [])
+        obstacle = ('<body mocap="true" pos="3 0 2"><geom type="box" size=".04 .04 .04"/>'
+                    '</body>')
+        with TelloFlight.open(scene_xml=scene.replace("</worldbody>", obstacle + "</worldbody>")) as flight:
+            for command, distance in (("takeoff", 0), ("up", 63)):
+                self.assertIsNone(flight.begin(command, distance))
+                for _ in range(1600):
+                    reply = flight.step()
+                    if reply:
+                        break
+                self.assertEqual(reply, "ok")
+            self.assertIsNone(flight.begin_flip("f", 100))
+            flight.sim.data.mocap_pos[0] = flight.position + [0, 0, .16]
+            for _ in range(400):
+                reply = flight.step()
+                if reply:
+                    break
+            self.assertEqual(reply, "error flip collision")
+            self.assertTrue(flight.emergency_latched)
+            self.assertFalse(flight.sim.data.ctrl.any())
+
+    def test_horizontal_move_braking_and_completion(self):
+        for speed, cm, direction in ((50, 50, "forward"), (80, 100, "forward"),
+                                     (90, 100, "forward"), (100, 100, "forward"),
+                                     (100, 100, "back"), (100, 100, "left"), (100, 100, "right")):
+            with self.subTest(speed=speed, direction=direction), self.endpoint() as (worker, client, _):
+                self.immediate(worker, client, "command", "ok")
+                self.complete_motion(worker, client, "takeoff")
+                self.immediate(worker, client, f"speed {speed}", "ok")
+                flight = worker.flight
+                start = flight.position.copy()
+                self.request(worker, client, f"{direction} {cm}")
+                goal = flight.goal.copy()
+                axis = (goal - start) / (cm / 100)
+                end = flight.time + 8
+                while worker.pending and flight.time < end:
+                    worker.step()
+                    self.assertLessEqual((flight.position - goal) @ axis, .025)
+                self.assertIsNone(worker.pending)
+                self.assertEqual(receive(client), "ok")
+                self.assertEqual(flight.landing_state, "Hovering")
+                self.assertLessEqual(np.linalg.norm(flight.position - goal), .012)
+
     @contextmanager
     def endpoint(self, *, command_port=0, state_port=0, djitellopy=False):
         with local_client(state_port) as states, local_client() as client:

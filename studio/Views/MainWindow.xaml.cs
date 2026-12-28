@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         Deactivated += (_, _) =>
         {
             EndObserverDrag();
+            if (OverviewViewport.IsMouseCaptured) OverviewViewport.ReleaseMouseCapture();
             LabEditor.EndCameraDrag();
         };
         Loaded += (_, _) =>
@@ -575,7 +576,6 @@ public partial class MainWindow : Window
             if (executable is null) return;
         }
 
-        var recording = Path.Combine(workspace.Recordings, $"studio-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}");
         ProcessStartInfo start;
         try
         {
@@ -589,8 +589,7 @@ public partial class MainWindow : Window
             ReportProjectError(ex);
             return;
         }
-        foreach (var arg in new[] { "--record", recording, "--interactive-view" })
-            start.ArgumentList.Add(arg);
+        start.ArgumentList.Add("--interactive-view");
         if (executable is null)
         {
             start.ArgumentList.Add(useTelloSdk && !autoTello ? "--tello-sdk" : "--mission");
@@ -621,9 +620,7 @@ public partial class MainWindow : Window
 
         AddOverviewSize(start, observer: true, telloLive: robotModel?.ModelId == "ryze_tello");
         StopIdleViewport();
-        var recordingNotice = $"Recording: {recording}{Environment.NewLine}";
-        if (executable is null) Output.Text = recordingNotice;
-        else Output.AppendText(recordingNotice);
+        if (executable is null) Output.Clear();
         BeginWorkspaceFrameHandoff();
         ResetFlightTelemetry();
         downwardPreview = forwardPreview = null;
@@ -634,8 +631,7 @@ public partial class MainWindow : Window
         stopRequested = false;
         sdkStopSent = false;
         sdkWorker = useTelloSdk;
-        RecordingBadge.Visibility = Visibility.Collapsed;
-        DetectedTags.Text = FeedState.Text = "";
+        FeedState.Text = "";
         FlightPhase.Text = "Starting controller";
         SetRunning(true);
         using var process = new Process { StartInfo = start };
@@ -686,12 +682,8 @@ public partial class MainWindow : Window
         {
             if (executable is not null && !workerStarted)
                 await Task.Run(() => CompleteNativeBuild(executable));
-            var telemetry = Path.Combine(recording, "telemetry.jsonl");
-            if (File.Exists(telemetry) && new FileInfo(telemetry).Length > 0)
-                lastRecording = telemetry;
             RunButton.Running = false;
-            RecordingBadge.Visibility = Visibility.Collapsed;
-            DetectedTags.Text = FeedState.Text = "";
+            FeedState.Text = "";
             SetTelemetryState(Status.Text);
             ShowSimulationRunState(Status.Text, Status.Text is "Stopped" or "Run finished" ? "Muted" : "Error");
             worker = null;
@@ -764,6 +756,9 @@ public partial class MainWindow : Window
         return start;
     }
 
+    private bool WantsCameraPreview => !suspendVisualFeed && WindowState != WindowState.Minimized &&
+        Onboard.IsVisible && controllerDisplay?.IsShowing != true;
+
     private async Task RenderFrameAsync(string line)
     {
         using var packet = JsonDocument.Parse(line);
@@ -775,32 +770,28 @@ public partial class MainWindow : Window
         }
         var frame = packet.RootElement;
         UpdateFlightTelemetry(frame);
-        RecordingBadge.Visibility = Visibility.Visible;
-        FlightClock.Text = TimeSpan.FromSeconds(frame.GetProperty("time").GetDouble()).ToString(@"mm\:ss\.f");
-        if (controllerDisplay?.IsShowing != true && (forwardFeed is null || SelectedCameraRole != "forward"))
+        if (WantsCameraPreview && (!sdkWorker || forwardFeed is null || SelectedCameraRole != "forward"))
         {
-            DetectedTags.Text = SelectedCameraRole == "forward" && frame.TryGetProperty("tags", out var tags) && tags.GetArrayLength()>0
-                ? "✓   AprilTag " + string.Join(", ", tags.EnumerateArray().Select(t=>t.GetInt32())) + " detected" : "";
             FeedState.Text = frame.GetProperty(SelectedCameraRole=="forward" ? "forward" : "onboard").ValueKind == JsonValueKind.String ? "●  LIVE" : "";
         }
         var requestedRole = SelectedCameraRole;
+        bool showCamera = WantsCameraPreview;
+        downwardPreview = showCamera && requestedRole == "downward" ? frame.GetProperty("onboard").GetString() : null;
+        forwardPreview = showCamera && requestedRole == "forward" ? frame.GetProperty("forward").GetString() : null;
         var chosen = requestedRole switch
         {
-            "forward" => frame.GetProperty("forward").GetString(),
-            "downward" => frame.GetProperty("onboard").GetString(),
+            "forward" => forwardPreview,
+            "downward" => downwardPreview,
             _ => null,
         };
-        bool showCamera = !suspendVisualFeed && Onboard.IsVisible;
-        var image = !showCamera || chosen is null ? null : await Task.Run(() => Decode(chosen));
-        downwardPreview = frame.GetProperty("onboard").GetString();
-        forwardPreview = frame.GetProperty("forward").GetString();
+        var image = chosen is null ? null : await Task.Run(() => Decode(chosen));
         var offset = frame.GetProperty("offset");
         downwardLabel = !frame.GetProperty("cameraAvailable").GetBoolean()
             ? "Downward camera  ·  CAMERA DROPOUT"
             : offset.ValueKind == JsonValueKind.Null ? "Downward camera  ·  Marker not found"
             : $"Downward camera  ·  Δx {offset[0].GetInt32():+0;-0;0} px  Δy {offset[1].GetInt32():+0;-0;0} px";
-        if (showCamera && !suspendVisualFeed && Onboard.IsVisible)
-            ShowSelectedCamera(SelectedCameraRole == requestedRole ? image : null);
+        if (showCamera && WantsCameraPreview && SelectedCameraRole == requestedRole)
+            ShowSelectedCamera(image);
         Status.Text = frame.GetProperty("state").GetString();
         if (frame.GetProperty("race") is { ValueKind: JsonValueKind.Object } race)
         {
@@ -836,7 +827,7 @@ public partial class MainWindow : Window
             "downward" => downwardLabel,
             _ => "No supported onboard camera",
         };
-        if (forwardFeed != null && SelectedCameraRole == "forward")
+        if (sdkWorker && forwardFeed != null && SelectedCameraRole == "forward")
             forwardFeed.Show();
         else
             Onboard.Source = decoded ?? (image is null ? null : Decode(image));

@@ -57,7 +57,6 @@ public partial class MainWindow
         if (show)
         {
             OrbitHint.Visibility = Visibility.Collapsed;
-            RecordingBadge.Visibility = Visibility.Collapsed;
             StudioMotion.Reveal(ObserverTools, StudioMotion.PanelMs);
             StudioMotion.Reveal(FlightShell, StudioMotion.WorkspaceMs);
         }

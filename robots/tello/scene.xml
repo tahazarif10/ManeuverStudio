@@ -7,6 +7,7 @@
     <map znear="0.001"/>
   </visual>
   <default>
+    <default class="tello_contact"><geom solref="-10000 -200"/></default>
     <default class="decor"><geom contype="0" conaffinity="0" mass="0"/></default>
     <default class="tello_visual"><geom contype="0" conaffinity="0" mass="0" group="1"/></default>
   </default>

@@ -354,11 +354,11 @@ class TelloSdk:
             self.pending = None
         self.flight.land()
 
-    def serve(self, stop_requested, on_batch=None):
+    def serve(self, stop_requested, on_batch=None, *, batch_factory=list):
         with closing(self.video):
-            return self.run(stop_requested, on_batch)
+            return self.run(stop_requested, on_batch, batch_factory)
 
-    def run(self, stop_requested, on_batch):
+    def run(self, stop_requested, on_batch, batch_factory=list):
         clock = time.monotonic
         batch_s = self.flight.sim.model.opt.timestep * 4
         next_batch = clock()
@@ -377,7 +377,7 @@ class TelloSdk:
                     return False
             else:
                 self.receive()
-            commands = [] if on_batch is not None else None
+            commands = batch_factory() if on_batch is not None else None
             for _ in range(4):
                 if commands is None:
                     self.step()

@@ -67,6 +67,8 @@ public partial class MainWindow
         // xyz, wxyz, four blade angles, four motor states, simulation seconds, QPC seconds.
         private readonly double[][] poses = [new double[17], new double[17], new double[17], new double[17]];
         private readonly double[] worldPose = new double[15];
+        private readonly double[] presentedPose = new double[15];
+        private LaboratoryView.Observer? presentedObserver;
         private int poseCount;
         private double displayedTime = -1;
 
@@ -118,6 +120,7 @@ public partial class MainWindow
         private TimeSpan previousTick = TimeSpan.MinValue;
         private int last;
         private int gpuBusy, gpuLocked, frontUnavailable, ticks;
+        private int previewMask = -1;
 
         public LiveOverviewFeed(MainWindow window)
         {
@@ -126,20 +129,42 @@ public partial class MainWindow
             stride = window.UsesWorldScene ? LiveHeaderSize : SlotSize;
             mapping = MemoryMappedFile.CreateNew(Name, ControlSize + 3 * stride);
             view = mapping.CreateViewAccessor();
+            window.StateChanged += UpdateWindowDemand;
+            window.Onboard.IsVisibleChanged += UpdateOnboardDemand;
+            UpdatePreviewDemand();
             CompositionTarget.Rendering += Present;
         }
 
         public string Name { get; }
 
+        private void UpdateWindowDemand(object? sender, EventArgs e) => UpdatePreviewDemand();
+        private void UpdateOnboardDemand(object sender, DependencyPropertyChangedEventArgs e) => UpdatePreviewDemand();
+
+        private void UpdatePreviewDemand()
+        {
+            int mask = window.WantsCameraPreview ? window.SelectedCameraRole switch
+            {
+                "forward" => 2,
+                "downward" => 1,
+                _ => 3
+            } : 3;
+            if (mask == previewMask) return;
+            view.Write(20, (byte)mask);
+            previewMask = mask;
+        }
+
         private void Present(object? sender, EventArgs e)
         {
+            UpdatePreviewDemand();
             var tick = ((RenderingEventArgs)e).RenderingTime;
-            if (tick == previousTick || window.suspendVisualFeed) return;
+            if (tick == previousTick || window.suspendVisualFeed || window.WindowState == WindowState.Minimized ||
+                !window.OverviewViewport.IsVisible) return;
             previousTick = tick;
             ticks++;
             // Windows Stopwatch and Python monotonic() share QPC. Supply a
             // phase reference even when this tick has no new frame yet.
-            view.Write(8, (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency);
+            if (stride != LiveHeaderSize)
+                view.Write(8, (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency);
             try
             {
                 if (gpu is not null && !gpu.CopyComplete()) { gpuBusy++; return; }
@@ -148,7 +173,7 @@ public partial class MainWindow
             {
                 DisableGpu(ex);
             }
-            view.Write(4, 0);
+            if (stride != LiveHeaderSize) view.Write(4, 0);
             int slot = view.ReadInt32(0);
             if (slot is < 1 or > 3) return;
             view.Write(4, slot);
@@ -163,8 +188,18 @@ public partial class MainWindow
                 {
                     if (window.roomObserver is not {} observer || !SamplePose(start, sequence)) return;
                     view.Write(4, 0);
-                    observer.Present(worldPose);
-                    window.DrawObserver();
+                    bool changed = observer != presentedObserver || !worldPose.AsSpan().SequenceEqual(presentedPose);
+                    if (changed)
+                    {
+                        worldPose.CopyTo(presentedPose, 0);
+                        presentedObserver = observer;
+                        observer.Present(worldPose);
+                    }
+                    bool following = window.overviewView.Follow;
+                    if (changed || (following && window.followPoint != observer.Position) || window.observerTransitionStart.HasValue)
+                        window.DrawObserver();
+                    else if (following)
+                        window.followTick = Environment.TickCount64;
                     return;
                 }
                 if (sequence == last) return;
@@ -254,6 +289,8 @@ public partial class MainWindow
 
         public void Dispose()
         {
+            window.StateChanged -= UpdateWindowDemand;
+            window.Onboard.IsVisibleChanged -= UpdateOnboardDemand;
             CompositionTarget.Rendering -= Present;
             gpu?.Dispose();
             view.Dispose();

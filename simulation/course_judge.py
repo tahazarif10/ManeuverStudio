@@ -20,13 +20,24 @@ class CourseJudge:
         self.finish_s = None
         self.started_s = sim.data.time
         self.position = sim.data.qpos[:3].copy()
-        self.touching = set()
+        self.contact_last_seen = {}
         self.events = []
         self.geometry = {}
         for geom in range(sim.model.ngeom):
             name = mujoco.mj_id2name(sim.model, mujoco.mjtObj.mjOBJ_GEOM, geom)
             if name and name.startswith("course_"):
                 self.geometry[geom] = int(name.split("_")[1])
+
+    def score_contacts(self, touching, now):
+        # Rearm each object after 50 ms without contact on the simulation clock.
+        for index in self.contact_last_seen.keys() - touching:
+            if now - self.contact_last_seen[index] >= .05:
+                del self.contact_last_seen[index]
+        for index in sorted(touching):
+            if index not in self.contact_last_seen:
+                self.collisions += 1
+                self.events.append({"kind": "collision", "object": index, "time_s": now})
+            self.contact_last_seen[index] = now
 
     def update(self, sim):
         current = sim.data.qpos[:3].copy()
@@ -39,10 +50,7 @@ class CourseJudge:
                 if (contact.dist <= 0 and course_geom in self.geometry
                         and sim.model.geom_bodyid[drone_geom] == sim.drone_id):
                     touching.add(self.geometry[course_geom])
-        for index in sorted(touching - self.touching):
-            self.collisions += 1
-            self.events.append({"kind": "collision", "object": index, "time_s": now})
-        self.touching = touching
+        self.score_contacts(touching, now)
         if self.passed == len(self.gates):
             return
         index, gate, nx, ny, (half_width, half_height) = self.gates[self.passed]

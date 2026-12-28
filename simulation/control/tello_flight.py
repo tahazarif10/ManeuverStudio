@@ -9,7 +9,7 @@ import numpy as np
 from simulation.control.flight_control import HORIZONTAL_VELOCITY_GAIN
 from simulation.engine import Simulation
 from simulation.control.tello_routes import Arc, Line
-from simulation.control.tello_flip import Flip
+from simulation.control.tello_flip import AXES, Flip
 
 
 DIRECTIONS = {
@@ -66,11 +66,6 @@ class TelloFlight:
                                 component_configuration=component_configuration)) as sim:
             flight.sim = sim
             flight.ground_id = sim.model.geom("ground").id
-            flight.support_ids = {flight.ground_id}
-            for geom in range(sim.model.ngeom):
-                body = sim.model.geom_bodyid[geom]
-                if sim.model.body(body).name.startswith("lab_asset_") and sim.model.geom_contype[geom]:
-                    flight.support_ids.add(geom)
             flight.origin_z = flight.position[2]
             flight.update_rotation()
             try:
@@ -114,7 +109,11 @@ class TelloFlight:
             if self.rc_velocity is not None:
                 self.hold_current_pose()
             self.goal[:] = goal
-            self.start("Moving", self.travel_speed, distance / self.travel_speed + 4.0)
+            peak = min(self.travel_speed, math.sqrt(distance * ROUTE_ACCEL_M_S2))
+            profile_time = distance / peak + peak / ROUTE_ACCEL_M_S2
+            # Allow the terminal position loop to decay to the existing 12 mm tolerance.
+            settle_time = math.log(max(1, peak / (1.8 * .012))) + SETTLE_S
+            self.start("Moving", self.travel_speed, profile_time + settle_time)
         elif name in TURN_SIGN and state == "Hovering":
             turn = TURN_SIGN[name] * math.radians(value)
             if self.rc_velocity is not None:
@@ -160,11 +159,13 @@ class TelloFlight:
         return None
 
     def begin_flip(self, direction, battery):
+        if not isinstance(direction, str) or direction not in AXES:
+            return "error invalid flip direction"
         if self.landing_state != "Hovering" or self.rc_velocity is not None:
             return "error flip requires stable hover"
         if battery < 50:
             return "error battery too low for flip"
-        if self.position[2] - self.origin_z < .9 or not Flip.clearance(self):
+        if self.position[2] - self.origin_z < .9 or not Flip.clearance(self, direction):
             return "error insufficient flip clearance"
         if self.rotation[2, 2] < .985 or np.linalg.norm(self.sim.data.qvel[:3]) > .12:
             return "error flip requires stable hover"
@@ -275,7 +276,17 @@ class TelloFlight:
                 return
         delta = 1.8 * (self.goal[:2] - self.position[:2])
         speed = np.linalg.norm(delta)
-        self.horizontal_velocity_target[:] = delta * min(1.0, self.speed_limit / max(speed, 1e-9))
+        target = delta * min(1.0, self.speed_limit / max(speed, 1e-9))
+        if self.landing_state == "Moving" or self.landing_state == "Hovering":
+            distance = speed / 1.8
+            limit = min(self.speed_limit, math.sqrt(2 * ROUTE_ACCEL_M_S2 * distance))
+            target = delta - .55 * self.sim.data.qvel[:2]
+            target *= min(1., limit / max(np.linalg.norm(target), 1e-9))
+            if self.landing_state == "Moving" and np.linalg.norm(target) > np.linalg.norm(self.horizontal_velocity_target):
+                change = target - self.horizontal_velocity_target
+                target = self.horizontal_velocity_target + change * min(
+                    1., ROUTE_ACCEL_M_S2 * dt / max(np.linalg.norm(change), 1e-9))
+        self.horizontal_velocity_target[:] = target
         if self.rc_velocity is not None:
             return
 
@@ -285,13 +296,27 @@ class TelloFlight:
         self.heading_target_rad += float(np.clip(self.goal_yaw - self.heading_target_rad, -yaw_step, yaw_step))
 
     def touchdown(self, _on_pad):
-        if self.landing_state != "Descending" or abs(self.sim.data.qvel[2]) > 0.18:
+        if self.landing_state != "Descending":
             return False
+        sim = self.sim
+        if not sim.data.ncon or np.linalg.norm(sim.data.qvel[:3]) > .18 or np.linalg.norm(sim.data.qvel[3:6]) > math.radians(10):
+            return False
+        feet = set()
         for contact in self.sim.data.contact:
-            if contact.dist <= 0 and (
-                (contact.geom1 in self.support_ids and contact.geom2 in self.sim.leg_ids)
-                or (contact.geom2 in self.support_ids and contact.geom1 in self.sim.leg_ids)
-            ):
+            if contact.dist > 0 or contact.efc_address < 0:
+                continue
+            foot, support = contact.geom2, contact.geom1
+            normal_z = contact.frame[2]  # geom1 toward geom2
+            if foot not in sim.leg_ids:
+                foot, support = support, foot
+                normal_z = -normal_z
+            body = sim.model.geom_bodyid[support]
+            if foot not in sim.leg_ids or normal_z < .8 or sim.model.body_weldid[body] != 0:
+                continue
+            if sim.model.body_mocapid[sim.model.body_rootid[body]] >= 0:
+                continue
+            feet.add(foot)
+            if len(feet) >= 2:
                 self.landing_state = "Landed"
                 return True
         return False
@@ -324,8 +349,7 @@ class TelloFlight:
             if finished:
                 flip = self.flip
                 self.hold_current_pose()
-                self.goal[:2] = self.horizontal_brake_target()
-                self.goal[2] = flip.position[2]
+                self.goal[:] = flip.position
                 self.goal_yaw = self.yaw + math.remainder(flip.yaw - self.yaw, math.tau)
                 self.recovering_flip = True
                 self.landing_state = "Recovering flip"
@@ -357,7 +381,7 @@ class TelloFlight:
         aiming = (abs(self.height_target - self.goal[2]) <= 0.005
                   and abs(self.heading_target_rad - self.goal_yaw) <= math.radians(0.05))
         position_tolerance, yaw_tolerance, speed_tolerance = (
-            (.06, 3.0, .08) if self.recovering_flip else (.012, .5, .025))
+            (.020, 3.0, .04) if self.recovering_flip else (.012, .5, .025))
         close = (np.linalg.norm(self.goal - self.position) <= position_tolerance
                  and abs(self.goal_yaw - self.yaw) <= math.radians(yaw_tolerance))
         slow = (np.linalg.norm(self.sim.data.qvel[:3]) <= speed_tolerance

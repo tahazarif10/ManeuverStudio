@@ -1,6 +1,7 @@
 """A bounded offscreen camera worker, independent from the observer renderer."""
 
 import base64
+from contextlib import nullcontext
 from copy import copy
 import json
 from queue import Empty, Full, Queue
@@ -61,11 +62,13 @@ class ModuleCameraCapture:
         packet = dict(sample)
         if png is not None:
             image = f"frames/module-{self._info.sensor_id}-{round(stamp * 1_000_000)}.png"
-            (self._recording / image).write_bytes(png)
-            sample["image"] = image
+            if trace is not None:
+                (self._recording / image).write_bytes(png)
+                sample["image"] = image
             packet["png"] = base64.b64encode(png).decode("ascii")
-        trace.write(json.dumps(sample) + "\n")
-        trace.flush()
+        if trace is not None:
+            trace.write(json.dumps(sample) + "\n")
+            trace.flush()
         pending = self._packet.with_suffix(".tmp")
         pending.write_text(json.dumps(packet), encoding="utf-8")
         try:
@@ -77,7 +80,8 @@ class ModuleCameraCapture:
     def _run(self):
         stamp = 0.0
         try:
-            with (self._recording / "module_camera.jsonl").open("x", encoding="utf-8") as trace:
+            with ((self._recording / "module_camera.jsonl").open("x", encoding="utf-8")
+                  if self._recording else nullcontext()) as trace:
                 try:
                     data = mujoco.MjData(self._model)
                     scene_option = sensor_scene_options()
