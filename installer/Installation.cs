@@ -4,9 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
 using System.Xml.Linq;
 using Microsoft.Win32;
 
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 internal sealed class Installation
 {
     internal const string Product = "Maneuver Studio";
@@ -15,7 +19,7 @@ internal sealed class Installation
     internal const string Receipt = ".maneuver-install.xml";
     internal const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     private const string Prefix = "ManeuverStudio-";
-    private static readonly string[] UserDirectories = { "projects", "missions", "scenarios", ".cache" };
+    private static readonly string[] UserDirectories = { "projects", "missions", "scenarios", ".cache", "recordings" };
     internal readonly string Root;
     internal readonly string Id;
     private readonly string[] ownedFiles;
@@ -32,9 +36,24 @@ internal sealed class Installation
         this.shortcuts = new List<string>(shortcuts);
     }
 
+    internal static Mutex MaintenanceMutex(string root)
+    {
+        using (var sha = SHA256.Create()) {
+            var bytes = Encoding.UTF8.GetBytes(Path.GetFullPath(root).TrimEnd('\\').ToUpperInvariant());
+            var name = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+            return new Mutex(false, @"Global\ManeuverStudio.Install." + name);
+        }
+    }
+
+    internal static void EnableLongPaths()
+    {
+        AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+        AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
+    }
+
     private string RegistryPath { get { return UninstallRoot + "\\" + Prefix + Id; } }
 
-    internal static Installation Register(string staging, string installPath)
+    internal static Installation Register(string staging, string installPath, bool desktop = true, string version = "0.1.0-preview")
     {
         var files = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
             .Select(path => path.Substring(staging.Length + 1))
@@ -43,9 +62,9 @@ internal sealed class Installation
         var entry = new Installation(installPath, Guid.NewGuid().ToString("N"), files, new string[0]);
         try
         {
-            entry.CreateShortcut(Environment.SpecialFolder.DesktopDirectory);
+            if (desktop) entry.CreateShortcut(Environment.SpecialFolder.DesktopDirectory);
             entry.CreateShortcut(Environment.SpecialFolder.Programs);
-            new XElement("installation", new XAttribute("id", entry.Id),
+            new XElement("installation", new XAttribute("id", entry.Id), new XAttribute("version", version),
                 new XElement("files", files.Select(path => new XElement("file", path))),
                 new XElement("shortcuts", entry.shortcuts.Select(path => new XElement("link", path))))
                 .Save(Path.Combine(staging, Receipt));
@@ -53,7 +72,7 @@ internal sealed class Installation
             {
                 var command = Quote(Path.Combine(entry.Root, Uninstaller));
                 key.SetValue("DisplayName", Product);
-                key.SetValue("DisplayVersion", "0.1.0-preview");
+                key.SetValue("DisplayVersion", version);
                 key.SetValue("Publisher", Product);
                 key.SetValue("DisplayIcon", Path.Combine(entry.Root, Executable));
                 key.SetValue("InstallLocation", entry.Root);
@@ -113,11 +132,27 @@ internal sealed class Installation
         foreach (var directory in directories.OrderByDescending(path => path.Length))
             RemoveEmptyDirectory(directory);
 
+        RemoveUpdateCache();
         RemoveShortcuts();
         File.Delete(OwnedPath(Uninstaller));
         Registry.CurrentUser.DeleteSubKeyTree(RegistryPath, false);
         File.Delete(OwnedPath(Receipt));
         RemoveEmptyDirectory(Root);
+    }
+
+    private void RemoveUpdateCache()
+    {
+        string path = OwnedPath(".studio-update");
+        if (!Directory.Exists(path)) return;
+        var pending = new Stack<string>();
+        pending.Push(path);
+        while (pending.Count != 0) {
+            var folder = pending.Pop();
+            if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                return; // Leave linked paths untouched.
+            foreach (var child in Directory.EnumerateDirectories(folder)) pending.Push(child);
+        }
+        Directory.Delete(path, true);
     }
 
     private string OwnedPath(string relative)
@@ -134,7 +169,7 @@ internal sealed class Installation
         return path;
     }
 
-    private static bool IsUserData(string relative)
+    internal static bool IsUserData(string relative)
     {
         var first = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
         return UserDirectories.Contains(first, StringComparer.OrdinalIgnoreCase);

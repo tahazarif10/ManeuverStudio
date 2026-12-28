@@ -3,7 +3,7 @@
 [Telegram channel](https://t.me/ManeuverStudio) · [Message Taha Zarif (@taha_zarif)](https://t.me/taha_zarif)
 
 <p align="center">
-  <a href="https://github.com/tahazarif10/ManeuverStudio/releases/download/v0.2.0-beta/ManeuverStudio-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-18755D?style=for-the-badge" alt="Download for Windows"></a><br>
+  <a href="https://github.com/tahazarif10/ManeuverStudio/releases/download/updates/ManeuverStudio-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-18755D?style=for-the-badge" alt="Download for Windows"></a><br>
   <strong>Windows x64</strong> &middot; Approximately 292 MB initial download<br>
   Setup installs dependencies automatically. No Git or terminal required.<br>
   <small>The beta installer is currently unsigned.</small>
@@ -21,7 +21,7 @@
 Maneuver Studio is a Windows robotics simulator for writing Python flight controllers and testing them on a simulated Ryze Tello. Configure the robot, build a course, and see how your code responds to onboard video and flight telemetry.
 
 > [!IMPORTANT]
-> **Maneuver Studio v0.2.0-beta is now available!** The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.0-beta) or follow the quick start below to build from source. Follow Telegram for full-length demos and troubleshooting walkthroughs.
+> **Maneuver Studio v0.2.1-beta is now available.** The app starts maximized with standard Windows controls and supports signed incremental updates. Installations from v0.2.0-beta need the new installer once. The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.1-beta) or follow the quick start below to build from source. Follow Telegram for full-length demos and troubleshooting walkthroughs.
 
 ## From code to flight
 
@@ -100,7 +100,7 @@ These capabilities passed focused simulator tests during development and the Tel
 Use Windows x64, Git and PowerShell 5.1 or later with local script execution permitted. First setup requires internet access. To install the published beta:
 
 ```powershell
-git clone --branch v0.2.0-beta https://github.com/tahazarif10/ManeuverStudio.git
+git clone --branch v0.2.1-beta https://github.com/tahazarif10/ManeuverStudio.git
 cd ManeuverStudio
 .\setup.ps1
 ```
@@ -111,7 +111,7 @@ Setup provisions pinned dependencies and builds the application. When setup succ
 & '.\dist\studio\ManeuverStudio.exe'
 ```
 
-[Release notes and source archives](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.0-beta).
+[Release notes and source archives](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.1-beta).
 
 ## Technical documentation
 

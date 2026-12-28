@@ -39,6 +39,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Loaded += InitializeUpdates;
+        Closed += CompleteUpdateClose;
         Deactivated += (_, _) =>
         {
             EndObserverDrag();
@@ -898,6 +900,14 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (restartForUpdate && (UpdateWorkActive() || worldClosePending || activeWorkspace == Workspace.World &&
+            (GateDraftChanged() || PropertyValidation.Visibility == Visibility.Visible)))
+        {
+            e.Cancel = true;
+            UpdateStatus.Text = "Finish active work before installing the update.";
+            base.OnClosing(e);
+            return;
+        }
         if (worldClosePending || activeWorkspace == Workspace.World &&
             (GateDraftChanged() || PropertyValidation.Visibility == Visibility.Visible))
         {

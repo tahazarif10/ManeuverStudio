@@ -1,5 +1,9 @@
 using System.Runtime.InteropServices;
 using System.IO;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -8,6 +12,7 @@ namespace ManeuverStudio;
 
 public partial class App : Application
 {
+    private Mutex? installationMutex;
     private readonly ResourceDictionary accessibilityPalette = new();
 
     protected override void OnStartup(StartupEventArgs e)
@@ -30,6 +35,7 @@ public partial class App : Application
             }
             ShutdownMode = ShutdownMode.OnMainWindowClose;
         }
+        if (!AcquireInstallation()) { Shutdown(1); return; }
         MainWindow = new MainWindow();
         MainWindow.Show();
     }
@@ -37,7 +43,51 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemParameters.StaticPropertyChanged -= SystemAppearanceChanged;
+        installationMutex?.ReleaseMutex();
+        installationMutex?.Dispose();
         base.OnExit(e);
+    }
+
+    private bool AcquireInstallation()
+    {
+        string root = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        string helper = Path.Combine(root, "StudioMaintenance.exe");
+        if (!File.Exists(helper)) return true;
+        try
+        {
+            if (File.Exists(Path.Combine(root, ".studio-update", "pending.xml")))
+            {
+                using var recovery = Process.Start(new ProcessStartInfo(helper, "--recover-update")
+                {
+                    UseShellExecute = false, CreateNoWindow = true
+                }) ?? throw new IOException("Unable to start update recovery.");
+                if (!recovery.WaitForExit(30000) || recovery.ExitCode != 0)
+                    throw new IOException("Update recovery could not finish. Close other instances and try again.");
+            }
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToUpperInvariant()))).ToLowerInvariant();
+            var mutex = new Mutex(false, @"Global\ManeuverStudio.Install." + hash);
+            bool acquired;
+            try { acquired = mutex.WaitOne(0); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired)
+            {
+                mutex.Dispose();
+                throw new IOException("Maneuver Studio is already running or applying an update.");
+            }
+            if (File.Exists(Path.Combine(root, ".studio-update", "pending.xml")))
+            {
+                mutex.ReleaseMutex();
+                mutex.Dispose();
+                throw new IOException("An update was interrupted. Start Maneuver Studio again to recover.");
+            }
+            installationMutex = mutex;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Maneuver Studio");
+            return false;
+        }
     }
 
     private void SystemAppearanceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

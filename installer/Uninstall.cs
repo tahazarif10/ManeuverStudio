@@ -9,6 +9,7 @@ internal static class Uninstall
     [STAThread]
     private static int Main(string[] args)
     {
+        Installation.EnableLongPaths();
         var quiet = Array.IndexOf(args, "--quiet") >= 0;
         try
         {
@@ -25,7 +26,15 @@ internal static class Uninstall
                 ScheduleHelperCleanup();
                 var installation = Installation.Read(args[1]);
                 EnsureStudioClosed(installation.Root);
-                installation.RemoveFiles();
+                using (var mutex = Installation.MaintenanceMutex(installation.Root)) {
+                    bool entered;
+                    try { entered = mutex.WaitOne(0); }
+                    catch (System.Threading.AbandonedMutexException) { entered = true; }
+                    if (!entered || File.Exists(Path.Combine(installation.Root, ".studio-update", "pending.xml")))
+                        throw new IOException("Finish or recover the pending update before uninstalling.");
+                    try { installation.RemoveFiles(); }
+                    finally { mutex.ReleaseMutex(); }
+                }
                 if (!quiet)
                     MessageBox.Show("Maneuver Studio was removed. Projects, missions and recordings remain in:\n\n" +
                         installation.Root, "Maneuver Studio", MessageBoxButtons.OK, MessageBoxIcon.Information);

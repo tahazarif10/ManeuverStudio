@@ -1,0 +1,17 @@
+# Windows x64 updates
+
+The updater uses the installed online installer as a maintenance helper. It checks a signed GitHub feed asynchronously and downloads only missing or changed ZIP components. SHA-256 covers both the archives and individual installed files. A completed archive is kept for retry. Cancellation stops staging without modifying installed application files. A partially downloaded component is restarted.
+
+The existing native Windows caption remains intact. Update buttons live in the app header below it, and Settings contains the version, release notes, download size, progress, and automatic-check preference. Applying an update requires explicit consent to close and restart. A running simulation or controller blocks that action. The maintenance helper waits for the UI process to exit and takes the installation mutex before changing files.
+
+Each replacement uses a same-volume atomic file operation while the app is closed. A journal records backups before the first replacement and is removed only after final file verification. Failed replacements trigger rollback. A pending journal is recovered during the next startup. If Windows cannot load enough of the app to reach startup after an abrupt termination, run the installed helper with `--recover-update` while the app is closed. This is a closed-app file transaction, not a filesystem-wide atomic swap. Recovery covers file installation and integrity failures. It does not roll back based on later application health.
+
+## Release procedure
+
+1. Provision the pinned runtimes and build the canonical Release from the exact clean, tagged source. Keep third-party licenses and notices with the build. Use `Build-Installer.ps1 -StudioOnly -NoLaunch` to build without opening the app.
+2. Keep a dedicated RSA signing certificate (3072 bits or stronger) in the maintainer's Windows certificate store. Protect the private key with hardware or restricted access. Record and independently verify the public key for the one-time updater bootstrap.
+3. Run `Build-UpdateRelease.ps1 -Version <semver> -RuntimeRoot <provisioned-checkout> -ReleaseNotes <text-file> -SigningThumbprint <thumbprint>`. On subsequent releases pass the previous signed manifest and signature with `-PreviousManifest` and `-PreviousSignature`. The output contains only new or changed ZIPs; unchanged components keep their existing signed asset references.
+4. Upload the ZIPs to the matching version's GitHub Release. Keep historical component assets addressable while a current manifest references them. Verify anonymous HTTPS downloads and hashes before publishing the signed manifest and detached signature as `win-x64.xml` and `win-x64.sig` on the permanent `updates` release. During a feed replacement, mismatched manifest/signature pairs fail closed and can be retried.
+5. For the one-time updater bootstrap, run `Build-OnlineInstaller.ps1 -ReleaseBundle <release-output>`. Verify and publish `ManeuverStudio-Setup.exe` on the permanent `updates` release. Use `https://github.com/tahazarif10/ManeuverStudio/releases/download/updates/ManeuverStudio-Setup.exe` for new installations. Existing users of the beta installer need this updater-enabled installer once.
+
+The bootstrap pins one release public key. Key rotation or loss requires a new bootstrap. Manifest signatures protect future updates; the first installer still needs independent provenance verification or Authenticode signing. No production key, feed, or installer is published by the build scripts.
