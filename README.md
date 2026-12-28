@@ -2,6 +2,13 @@
 
 [Telegram channel](https://t.me/ManeuverStudio) · [Message Taha Zarif (@taha_zarif)](https://t.me/taha_zarif)
 
+<p align="center">
+  <a href="https://github.com/tahazarif10/ManeuverStudio/releases/download/v0.2.0-beta/ManeuverStudio-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-18755D?style=for-the-badge" alt="Download for Windows"></a><br>
+  <strong>Windows x64</strong> &middot; Approximately 292 MB initial download<br>
+  Setup installs dependencies automatically. No Git or terminal required.<br>
+  <small>The beta installer is currently unsigned.</small>
+</p>
+
 <img src="media/branding/hero.png" alt="Maneuver Studio: Design. Code. Fly." width="100%">
 
 <p align="center">
@@ -14,7 +21,7 @@
 Maneuver Studio is a Windows robotics simulator for writing Python flight controllers and testing them on a simulated Ryze Tello. Configure the robot, build a course, and see how your code responds to onboard video and flight telemetry.
 
 > [!IMPORTANT]
-> **Maneuver Studio v0.2.0-beta is now available!** The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.0-beta) or follow the quick start below to build from source. A standalone Windows installer is not available yet. Follow Telegram for full-length demos and troubleshooting walkthroughs.
+> **Maneuver Studio v0.2.0-beta is now available!** The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.0-beta) or follow the quick start below to build from source. Follow Telegram for full-length demos and troubleshooting walkthroughs.
 
 ## From code to flight
 
