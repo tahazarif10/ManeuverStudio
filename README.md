@@ -103,11 +103,12 @@ Setup provisions pinned dependencies and builds the application. When setup succ
 
 ## Technical documentation
 
-- [Current architecture and roadmap](ARCHITECTURE.md)
+- [Architecture, execution contracts and data ownership](ARCHITECTURE.md)
 - [Tello SDK coverage and reproduction steps](docs/tello-sdk-compatibility.md)
+- [PX4 SITL integration design — proposed, open for review](docs/px4-integration-design.md)
 - [Managed Python and dependency pins](installer/managed-python.md)
 
-A 30-minute headless SDK endurance run completed during development. Fifty subsequent start/stop cycles passed, including initialization and airborne cancellation. The independent beta audit passed 162 of 163 regression tests and all seven Tello compatibility suites. The single packaging failure was corrected and all three targeted packaging tests passed afterward. The full suite was not rerun after that fix. Full GUI workflow testing and further performance validation remain pending.
+**Historical beta evidence.** A 30-minute headless SDK endurance run completed during development. Fifty subsequent start/stop cycles passed, including initialization and airborne cancellation. The independent beta audit passed 162 of 163 regression tests and all seven Tello compatibility suites. The single packaging failure was corrected and all three targeted packaging tests passed afterward. The full suite was not rerun after that fix. Full GUI workflow testing and further performance validation remain pending.
 
 ## License and feedback
 

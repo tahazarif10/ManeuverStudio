@@ -1,84 +1,176 @@
 # Maneuver Studio architecture
 
-This document describes the implemented `v0.2-dev` architecture and the approved next steps. Maneuver Studio is a Windows WPF application with a MuJoCo simulation worker and a separate managed CPython 3.13 environment for user code. The current execution path runs one robot and one controller per simulation.
+**Release scope** · [v0.2.3-beta](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.3-beta) · [source snapshot](https://github.com/tahazarif10/ManeuverStudio/tree/3fb008ea836930d1ee291d9cb20966be5f0b8231) · Windows x64, experimental.
 
-## Implemented ownership
+The desktop configures **one robot and one controller per run**. Start at the [worker dispatcher](simulation/studio_worker.py) to trace a run, [Simulation](simulation/engine.py) to inspect a physics tick, or the [SDK guide](docs/tello-sdk-compatibility.md) to investigate a script. Sections below describe implemented release code unless marked otherwise.
+
+| Evidence label | Meaning throughout these guides |
+| --- | --- |
+| Implemented | Present in released source. Execution coverage is a separate question. |
+| Validated | Observed under the stated conditions only. |
+| Partially validated | A subset of inputs or paths has evidence. |
+| Unverified | Insufficient evidence for this release. |
+| Disabled | Retained implementation outside the normal user flow. |
+| Planned | Proposed work, subject to engineering review. |
+
+## Ownership and lifetime
 
 ```mermaid
 flowchart LR
-    UI["WPF desktop"] -->|launch options and control messages| Worker["Python worker"]
-    UI <-->|status messages and shared frame buffers| Worker
-    Robot["Robot registry and model"] --> Scene["Scene composition"]
-    World["World and scenario"] --> Scene
-    Scene --> Sim["MuJoCo simulation"]
-    Worker --> Sim
-    Sim <-->|observations and commands| Adapter["Mission, SIL, or Tello SDK"]
-    Adapter <--> Controller["Controller process"]
-    Sim --> Log["Recording and telemetry"]
+    UI["C# desktop and World Editor"] -->|launch and control| W["Python worker"]
+    Registry["Robot definition and components"] --> Build["Scene composition"]
+    Project["Course and scenario"] --> Build
+    Build --> Sim["MuJoCo model and data"]
+    W --> Sim
+    Sim -->|samples| A["Selected adapter"]
+    A -->|controls| Sim
+    A <-->|stdio or loopback| C["Controller process"]
+    W -->|status and shared views| UI
 ```
 
-| Boundary | Ownership and current constraints |
+1. [Windows Presentation Foundation (WPF)](studio/Views/MainWindow.xaml.cs) owns the project, editor history, workspace state and Run/Stop commands. [Controller trust](studio/Workspaces/Programming/MainWindow.ControllerTrust.cs) precedes local execution. Review scripts and imported code. Children have user privileges.
+2. The desktop stops its idle preview and launches the internal [CPython 3.14.10 worker](installer/SourceRuntime.ps1) with the selected model, scene and execution options. Standard output carries structured messages, diagnostics use standard error, and high-rate display paths use named shared memory. The [internal lock](installer/internal-python.requirements.txt) pins MuJoCo 4.2.0. Keep it separate from [managed CPython 3.13.17](installer/managed-python.requirements.txt). For SDK video, setup creates a dedicated ABI3 PyAV directory. The worker imports only that encoder package from the managed runtime, without loading its general site-packages.
+3. The worker dispatches the selected interface. In automatic Python mode the child signals the execution path during startup. The [managed launcher](simulation/control/managed_python.py) and [Tello process wrapper](simulation/studio_tello.py) coordinate readiness. A user script can also exit before a flight session starts.
+4. [Desktop Stop](studio/Workspaces/Programming/MainWindow.TelloExecution.cs) requests coordinated SDK shutdown where available. Other runs can end by terminating the worker tree. The SDK server handles cancellation separately from an emergency motor cutoff. The wrapper reaps a surviving child. A forced exit cannot guarantee execution of user cleanup handlers.
+
+## One simulation tick
+
+[Scene composition](simulation/scene_composition.py) combines the selected robot, start pose and environment. The worker compiles the model and owns the mutable integration data. Geometry and actuator indices belong to that model. Resolve them again after recompilation. An offscreen renderer may have separate state for an exposure.
+
+| Execution path | Clock and boundary |
 | --- | --- |
-| Robot | [Registry](simulation/model/robot_registry.py) and [definition](simulation/model/robot_definition.py) resolve model IDs, capabilities, roots, camera roles, rotor sites, landing geometry and mounting slots. Bindings validate named assets against MuJoCo. Robot definitions own physical properties and robot-specific adaptations. |
-| World | [Course model](simulation/model/course.py) owns course objects, markers, gates and scoring. [Scene composition](simulation/scene_composition.py) combines world geometry with the selected robot, pose and sensor requirements. World editing belongs to WPF and its worker commands. |
-| Mission | [Project schema 9](studio/Models/StudioProject.cs) stores the mission reference, execution settings, robot selection and world/scenario inputs. The desktop resolves the source and requests local trust before execution. User code owns control decisions and consumes the observations provided by its adapter. |
-| Simulation | [Simulation](simulation/engine.py) owns MuJoCo model/data, simulation time, physics stepping, sensor reads and actuator application. It currently constructs quadrotor-specific control and holds a single set of robot and camera bindings. |
-| Presentation and recording | WPF owns editing, Run/Stop and presentation. The [worker](simulation/studio_worker.py) dispatches modes, renders frames, emits status and coordinates recording. [FlightLog](simulation/recordings/flight_log.py) owns the on-disk session and telemetry format. |
+| [Physics](robots/tello/scene.xml) | 0.005 s per integration step, 200 ticks per simulated second, gravity (0, 0, −9.81) m/s². Read simulation time from MuJoCo data. |
+| [SDK server](simulation/tello_sdk.py) | Four physics steps per paced batch, nominally 20 ms. State packets have a separate 0.10 s simulation-time schedule. Monotonic wall time drives pacing and command inactivity. |
+| [Mission loop](simulation/studio_worker.py) | Normally eight steps per guidance batch, hence 25 guidance opportunities per simulated second at 5 ms. Advance and direct control operate at step granularity. |
+| [Desktop native configuration](studio/Views/MainWindow.xaml.cs) | 100 Hz inertial measurement unit (IMU), downward range each control tick, optional 25 Hz forward camera. Rates must fit the model timestep. |
+| Presentation | The active observer targets 60 frames/s and the default SDK video targets 30 frames/s. Neither rate determines the integration interval. |
 
-## Sensors and actuators
+In direct control, `Simulation.step` evaluates current sensors with `mj_forward`, builds a timestamped input, sets rotor controls and advances with `mj_step`. A lower-rate IMU sample can remain current on the next tick. Inspect its timestamp. In guided flight the mission advances its targets and [QuadrotorControl](simulation/control/flight_control.py) converts velocity and height errors into thrust and attitude demands, allocates torque and limits individual commands. A disarmed vehicle still integrates contact and gravity. Sensor values produced by a step correspond to the start of integration. Course state updates independently of display delivery.
 
-- [Virtual sensors](simulation/control/virtual_sensors.py) provide ideal IMU and downward range samples with simulation timestamps and validity. The body frame is +X forward, +Y left and +Z up. IMU values are in m/s² and rad/s. Range is in metres along body −Z. Scheduled sample periods align with whole physics ticks.
-- Cameras bind by robot role. The current flight paths use forward and downward cameras. Camera availability is separate from sensor scheduling. Camera pixels and dimensions travel through the selected adapter.
-- [Flight control](simulation/control/flight_control.py) applies quadrotor position/attitude control or bounded direct rotor commands. Native SIL and Python Mission are four-rotor contracts. Shared simulation still assumes rotor actuators, so wheel and joint commands require new bindings.
+Synchronous controller exchanges and rendering can increase elapsed wall time without changing simulated step duration.
 
-## Controller and process contracts
+### Airframe and frames
 
-| Interface | Implemented contract |
-| --- | --- |
-| [Python Mission](simulation/control/python_mission.py) | A source file defines `Mission`. The managed child exchanges JSON lines over stdio. Requests carry a callback name and arguments; replies carry mission state and a result. Callbacks include `guide`, optional `guide_forward`, `advance` and `touchdown`. Targets include horizontal velocity and height, with flight-specific landing state. Forward image data in this protocol is base64 encoded with its shape. |
-| [Native SIL](simulation/control/native_sil.py) | A child process receives an ASCII line with `SIL1` or `SIL2`, sequence, simulation time and sensor blocks. Status values `0`, `1` and `2` distinguish absent, invalid and valid samples. SIL2 can append a bounded BGR8 binary frame after its header. A reply echoes version and sequence and supplies four finite rotor values. Faults and deadline expiry yield a zero command and a controller fault event. |
-| [Tello SDK](simulation/tello_sdk.py) | Standard DJITelloPy and raw UDP clients use logical command port 8889, state port 8890 and H.264 video port 11111 when enabled. [Managed routing](simulation/control/tello_client.py) keeps Tello traffic on loopback. The server owns peer/session state and a pending command. SDK errors, watchdog behavior and EDU capabilities belong to this adapter. |
+The [registry](robots/registry.json), [model resolver](simulation/model/robot_registry.py) and [definition validator](simulation/model/robot_definition.py) bind capabilities, root body, cameras, mount slots, feet and actuator sites. [Tello definition v2](robots/tello/robot.json) declares a forward camera. A downward distance ray does not imply a downward video camera. [Component profiles](components/profiles) describe equipment and [mount editing](studio/Workspaces/Robot/SensorMountEditor.cs) handles placement. Keep component identity separate from a sample stream. A mirror is passive.
 
-[Desktop launch and shutdown](studio/Views/MainWindow.xaml.cs) are separate from the controller protocol. WPF starts the internal Python worker with run configuration and consumes JSON output and diagnostics. Shared-memory buffers carry high-rate views. The worker starts managed Python or native controller children as needed. Controller/user diagnostics are kept apart from protocol messages. Stop requests coordinated SDK shutdown where applicable and stops the worker process tree for other runs. Controller subprocesses run with the user's permissions; process separation is a lifecycle boundary.
+- World coordinates use metres with +Z up. Body axes are forward, left, up (FLU). The simulator imposes no geographic north. MuJoCo free-joint quaternions are scalar-first. Use the body rotation to transform local vectors into the world. Angles in SDK commands and editor fields often use degrees. Dynamics use radians.
+- [Body geometry](robots/tello/body.xml) distributes mass among parts. Inspect the compiled assembly for mass, centre of mass and inertia after configuration. Visual meshes alone do not define the mass properties.
+- In the stock XML the four site motors act along local +Z in front-left, front-right, rear-right, rear-left order. The force range is 0–0.36 N per motor with alternating yaw moment coefficients +0.006, −0.006, +0.006, −0.006 m. These are simulation parameters. They do not establish measured motor response, aerodynamics or real-aircraft stability.
 
-Representative fixtures for these contracts are [Mission callbacks](missions/vision_gates.py), [SIL1 request and reply validation](tests/test_native_sil.py), [SIL2 camera framing](tests/test_native_camera.py) and [SDK replies and peer ownership](tests/test_tello_sdk.py).
+## Controller contracts
 
-## Recording and telemetry
+Check the [registry](robots/registry.json) before selecting an interface. The experimental Tello advertises Python Mission and Tello SDK. The generic quadrotor advertises Python Mission, Python direct rotor and native SIL1/SIL2. Its [actuators](robots/quadrotor/actuators.xml) accept 0–8 N each in the same site order, with ±0.02 m moment coefficients. Never apply those limits to Tello. Python direct rotor uses the step-level rotor input contract, distinct from the guided callback protocol.
 
-| Artifact | Implemented content |
-| --- | --- |
-| `scene.xml` and `session.json` | Scene snapshot and recording schema version 1. Session metadata includes robot model ID, initial MuJoCo integration state and scenario. Optional sections record course, Tello assembly and mass/sensor metadata, or the native controller fault schema. |
-| `telemetry.jsonl` | Time-stamped rows with measurements, targets, landing state, applied physics-step commands and frame references. Race, forward camera, observer image and controller fault fields are conditional. |
-| `frames/` | PNG samples referenced by relative paths. Worker JSON and Tello state datagrams are live interfaces with separate payloads. |
+### Python Mission
 
-Recording captures inputs and state for analysis and replay. Replay fidelity depends on the scene, bindings and timing. Flight Review navigation is temporarily unavailable; recording remains active. See the [recording provenance fixture](tests/test_tello_component_recording.py).
-
-## Tello-specific dependencies in shared paths
-
-The simulation constructor configures Tello component assemblies and camera-dependent sensors. The course builder recognizes the Tello laboratory preset. The worker selects Tello execution, and recording and diagnostics contain Tello assembly and outcome branches. WPF still knows selected Tello execution capabilities. These are current dependencies.
-
-Tello command parsing and units, raw UDP routing, the SDK session/watchdog, video configuration, EDU pad semantics, component mounting rules and camera calibration stay with Tello. Physics stepping, scene assembly mechanics, sensor scheduling, frame transport, process supervision and recording envelopes can be shared.
-
-## Proposed architecture and rollout
+[PythonMission](simulation/control/python_mission.py) proxies a user-defined `Mission` in a managed child. Each standard-input line contains JSON `[method, args]`. Standard output returns `[state, result]` including horizontal velocity target (world XY, m/s), height target (m), landing state, optional heading (rad) and motor state. The startup result advertises forward guidance. A missing response has a default five-second wall-time wait. Timeout, malformed output or child exit is a protocol failure. Close ends the input stream and bounds the wait for exit.
 
 ```mermaid
-flowchart LR
-    Registry["Registry + world"] --> Composition["Scene composition"]
-    Composition --> Core["MuJoCo session"]
-    Core <-->|per-robot observations and commands| IO["Robot bindings"]
-    IO <--> Adapters["Controller adapters"]
-    Adapters <--> Transport["Python / SIL / SDK / future ROS 2"]
-    Core --> Outputs["WPF views and recording"]
+sequenceDiagram
+    participant W as Worker
+    participant M as Mission child
+    participant P as Physics
+    M-->>W: Initial state and forward capability
+    loop Guidance batch
+        loop Active flight step
+            W->>M: advance with timestep
+            M-->>W: Updated targets
+            W->>P: Apply controls and integrate
+            W->>M: touchdown with pad condition
+            M-->>W: State and decision
+        end
+        W->>M: guide or guide_forward
+        M-->>W: State and guidance result
+    end
 ```
 
-Keep MuJoCo, WPF, managed Python and the current Tello behavior. Add capabilities when a concrete model needs them. A second model exercises selection and binding in separate runs. Simultaneous robots also require per-instance identity, isolated commands and deterministic tick ordering.
+Use forward guidance on Tello. The generic quadrotor also supports the downward camera. The downward callback receives centre-relative image offset (pixels or null), altitude, world linear velocity, simulation seconds and camera axes. The [forward callback](missions/vision_gates.py) receives a BGR image as shape and base64 bytes, the corresponding flight inputs and focal length in pixels. The child reconstructs an unsigned 8-bit array. This adapter can supply derived observations. SDK scripts instead detect visual targets from their own video frames.
 
-| Task | Change and primary modules | Acceptance gate |
-| --- | --- | --- |
-| **16.2 — Separate single-robot execution** | After 16.1, isolate stepping, flight policy and robot metadata in `engine.py`, `flight_control.py`, `virtual_sensors.py`, `flight_log.py` and `flight_diagnostics.py`. | Tello hover, gate traversal and recording retain their behavior. |
-| **16.3 — Add a second drone** | After 16.2, extend the registry, robot definition, `scene_composition.py` and WPF model selection. Use an existing controller adapter first. | Both drones fly in separate sessions with their own bindings. SDK stays Tello-specific. |
-| **16.4 — Add wheeled and joint control** | After 16.3, extend robot bindings, `engine.py`, `virtual_sensors.py`, `python_mission.py` and worker dispatch. Add wheeled control first, then an arm. Defer humanoids until joint and contact behavior are established. | Drive and stop without flight semantics. Verify joint commands and limits when the arm is added. |
-| **16.5 — Run multiple robots together** | After 16.3 and typed I/O, add per-instance bindings, controller scheduling and telemetry IDs in scene composition, engine, worker and recording. Keep stock Tello ports single-session until routing isolation is demonstrated. | Two controllers run without command crossover. The recording identifies and replays both instances. |
-| **16.6 — Add external adapters** | After 16.4, use worker dispatch, the SIL process boundary and WPF execution dispatch for an out-of-process ROS 2 bridge. Define a general plugin contract once another adapter requires it. | Exchange observations and commands across the process boundary and verify disconnect and tick handling. |
+### Native software-in-the-loop (SIL)
 
-Complete the contract documentation before source publication. The remaining work can ship incrementally. Publish source and assets after license review. Keep local environments, caches and recordings outside Git.
+The [native adapter](simulation/control/native_sil.py) owns an executable child with one bounded request/reply exchange per direct control step. Read [SIL1 fixtures](tests/test_native_sil.py) and [SIL2 fixtures](tests/test_native_camera.py) before writing a client.
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant N as Native child
+    loop Direct control tick
+        W->>N: ASCII version, sequence, time and sensor blocks
+        opt SIL2 with valid camera sample
+            W->>N: Exact binary byte count from header
+        end
+        N-->>W: Version, sequence and four commands
+        W->>W: Validate, apply and step
+    end
+```
+
+| Wire element | Contract |
+| --- | --- |
+| SIL1 | Space-separated ASCII line. Version, sequence, simulated seconds, IMU block then range block. Each block starts with status and sample seconds. Status 0 means absent, 1 invalid, 2 valid. Missing scalar fields use `-`. IMU carries XYZ acceleration then XYZ angular rate. Range carries one distance. |
+| SIL2 | Extends the same line with camera status, timestamp, width, height, stride, format and byte count. A valid sample matches the tick and follows the newline as packed BGR8, three bytes per pixel, at most 1920 × 1080. Consume precisely the declared length before reading another line. Absence and invalidity carry no pixels. |
+| Reply | Echo version and sequence, then four finite decimal rotor controls in binding order. The response limit is 256 bytes. Reserve stdout for protocol traffic. |
+| Failure | Default native deadline 0.5 s per exchange, configurable in (0, 10] s. Protocol or transport failure latches a fault and returns zero thrust. The direct driver also zeros the complete vector on invalid limits. Closing the adapter terminates the child and bounds worker-thread cleanup. |
+
+### Tello Software Development Kit (SDK)
+
+```mermaid
+sequenceDiagram
+    participant C as Controller
+    participant S as Loopback SDK
+    participant F as Tello flight
+    C->>S: command
+    S-->>C: ok
+    C->>S: takeoff
+    loop While motion is pending
+        S->>F: Advance flight and check deadlines
+        F-->>S: Motion state
+        S-->>C: Scheduled state datagrams
+    end
+    S-->>C: Completion or error
+    C->>S: land
+    S->>F: Descend and validate contact
+    S-->>C: Completion or error
+```
+
+The [SDK](simulation/tello_sdk.py) owns one peer, command validation, pending replies, telemetry, watchdogs and streaming. [TelloFlight](simulation/control/tello_flight.py) owns motion profiles, landing and emergency state. Movement uses SDK centimetres and degrees. See [ports, axes, timeouts and restart](docs/tello-sdk-compatibility.md) for exceptions to request/reply semantics. The server and video sender are simulator-side resources. The controller owns its decoder.
+
+## Sampling, optics and display ownership
+
+[Virtual sensors](simulation/control/virtual_sensors.py) install a body-aligned accelerometer and gyro at the origin and a rangefinder looking along body −Z. Ideal IMU values are specific force in m/s² and angular velocity in rad/s. An IMU sample is valid only when all values are finite. Downward range is in metres and must be finite and nonnegative. Preserve missing and invalid samples separately. These optional direct inputs differ from SDK telemetry, add-on readings and the [Tello time-of-flight profile](components/profiles/ryze-tello-downward-tof.json). No general measured noise, drift or hardware latency model is implied.
+
+### Follow one forward exposure
+
+1. The stock [nose camera](robots/tello/body.xml) looks along body +X, image right along −Y and image up along +Z. Its 46.60° vertical field of view (FOV) gives a pinhole focal length of `height / (2 tan(FOV / 2))` in pixels. Recompute intrinsics after resizing. This projection does not reproduce an individual lens's distortion or rolling shutter.
+2. [StudioForward](simulation/studio_forward.py) creates its shared mapping at setup. It defers render data, the renderer and single-thread executor until demand. A hidden panel can skip capture only without an active SDK stream or explicit recording. Same-time requests reuse the future. If a render already waits behind another, ordinary capture retries with fresher state instead of expanding a queue. The executor owns the graphics context and releases the renderer before shutdown.
+3. [Onboard scene options](simulation/model/tello_camera_module.py) suppress rangefinder visualization. The distance sensor remains active. Direct rendering returns RGB pixels to CPU memory. [Mirror rendering](simulation/mirror.py) caches camera-relative optics and a finite aperture. For unit normal **n**, the virtual eye reflects across the plane and a direction **d** becomes **d** − 2(**d** · **n**)**n**. The OpenGL clip plane limits reflected geometry. Synchronous `mjr_readPixels` returns bottom-up pixels, preserving odd parity. Full coverage uses only the reflected view. Partial coverage obtains direct and reflected images and copies masked reflected pixels into the direct image. Zero coverage keeps the direct view. The extra pass and CPU composition apply only to partial coverage. There is no separate mirror stream.
+4. [TelloVideo](simulation/tello_video.py) accepts RGB for the active session, wakes its encoder on demand and paces H.264 delivery separately. [ForwardFeed](studio/Workspaces/Simulation/MainWindow.ForwardFeed.cs) instead reads BGRA from three shared slots with a published index, held index, sequence and simulation timestamp. The writer avoids the held slot. The reader can skip intermediate frames and reuse the WPF bitmap. Treat this as a latest view, never a complete sample history.
+5. [Controller display routing](simulation/control/display_router.py) and the [WPF receiver](studio/Workspaces/Simulation/MainWindow.ControllerDisplay.cs) present the user's processed image independently of raw acquisition. Integrated waits use key and stop events where available. Native OpenCV windows still require event pumping. In the Mission path the worker checks the preview mask before presentation work. Hidden presentation cannot suppress a required guidance image.
+
+### Observer and workspace lifetime
+
+The [laboratory observer](studio/Workspaces/Simulation/MainWindow.LaboratoryObserver.cs) can display pose updates in WPF. Distinguish this path from worker-rendered overview images when counting render passes. Keep static scene resources across unchanged poses, apply changed transforms and invalidate for navigation, moving content or a changed surface. Visibility and sequence checks avoid repeatedly presenting hidden or unchanged frames. These optimizations do not imply that all WPF rendering callbacks stop.
+
+[Workspace navigation](studio/Views/MainWindow.WorkspaceNavigation.cs) coordinates the shared shell. [Robot navigation](studio/Workspaces/Robot/MainWindow.RobotNavigation.cs) uses mesh depth for wheel anchoring. Preview startup can be cancelled on early departure from Robot. Trace [idle worker lifetime](studio/Workspaces/Simulation/MainWindow.IdleViewport.cs) separately from project loading, layout and first presentation. A worker exit timer excludes those operations.
+
+**Partially validated.** Historical shared-memory reader and SDK decoder measurements, including resolutions and missing provenance, are in the [measurement ledger](docs/tello-sdk-compatibility.md#performance-and-coverage). No release-wide GUI switching, graphics processing unit (GPU) utilization, readback latency or thermal figures are established. To investigate latency, correlate simulation time and monotonic capture, publication, decode and display timestamps for the same frame. Poll counts cannot substitute for frames.
+
+## World and project data
+
+[StudioProject](studio/Models/StudioProject.cs) uses project schema 9. Its version is independent of robot, prefab and recording versions. Preserve project-relative files when relocating a project.
+
+| Editing boundary | Persistent and runtime behavior |
+| --- | --- |
+| [World Editor](studio/Workspaces/World/LaboratoryView.xaml.cs) and [equipment](studio/Workspaces/World/Equipment.cs) | The flat object list owns world transforms and physical dimensions. Editor selection and gizmos are transient. [Course generation](simulation/model/course.py) consumes resolved geometry. Physics colliders and visible decoration have different roles. |
+| [Equipment geometry](studio/Workspaces/World/EquipmentGeometry.cs) | Surface placement resolves a host and face, local offsets and in-plane angle. A marker's encoded square includes the black border. Total print side equals encoded side plus twice the per-side white quiet zone. Auto uses the family default. Resizing a host must preserve print dimensions. A solid color card has no encoded ID. |
+| [Decals](studio/Workspaces/World/WorldDecal.cs) | PNG or JPEG input becomes a managed PNG under `assets/decals/<hash>.png`. SHA-256 identifies reusable content. Copy that directory with the project. Visual overlays contribute no separate actuator, mass or contact response. |
+| [Groups](studio/Workspaces/World/LaboratoryGroups.cs) and [motion](studio/Workspaces/World/GroupMotion.cs) | Editor metadata references objects and nested groups by unique IDs. Locks propagate to descendants. Centre, active member and custom pivots affect transformations. Apply a rigid delta from the original snapshot once per descendant. Restore object and group state together on undo. Duplicate internal references with fresh identities while preserving visual marker IDs. |
+| [AssemblyPrefab](studio/Workspaces/World/AssemblyPrefab.cs) and [personal library](studio/Workspaces/World/PrefabLibrary.cs) | A version 1 `.maneuverprefab` ZIP includes `prefab.json`, `prefab.sha256` and referenced decal assets. Validate archive bounds, paths, references and digests before insertion. A digest detects corruption but cannot authenticate authorship. Instances use the saved origin and insertion transform, remap IDs and import shared assets. Editing or removing a library entry does not update placed copies. |
+
+The editor owns history and group traversal. The simulation consumes exported poses and geometry without a group traversal per tick. When diagnosing an export difference, compare the resolved host face and local transform first, then print dimensions, asset hash and exported pose.
+
+## Limits and extension points
+
+- **Disabled.** Normal Simulation does not automatically record. Flight Review is unavailable. Explicit internal runs can use [FlightLog](simulation/recordings/flight_log.py) to write schema 1 session metadata, scene XML, telemetry JSON lines, commands and optional PNG references. [Recording fixture](tests/test_tello_component_recording.py). Live graphs do not require recording.
+- **Partially validated.** The [release notes](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.3-beta) describe standalone marker selection, prefab and lower-surface landing fixes. In two separate v0.2.3-beta showcase attempts Studio exited while attaching a color card to a platform. The cause is unverified. Floor placement succeeded. Save before attempting surface attachment. Complete GUI and hardware validation remain open.
+- **Implemented constraints.** The engine constructs quadrotor control, the worker selects flight-specific modes and the editor knows Tello capabilities. Tello mounting, SDK signs, EDU pads, battery estimates and optics belong with the Tello adapter. Adding a registry entry alone cannot supply joint control.
+- **Planned.** Reuse scene compilation, clocks, sampling and process supervision. A second drone first needs independent bindings in a separate run. Wheels require joint velocity or torque commands and traction tests. Arms need joint limits, frames and per-joint feedback. Simultaneous robots also need namespaced ownership, scheduling and isolated transports. The [PX4 proposal](docs/px4-integration-design.md) is open for review. No external autopilot or ROS 2 bridge ships here.
