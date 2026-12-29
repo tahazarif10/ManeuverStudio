@@ -1,71 +1,59 @@
-# Maneuver Studio
-
-[Telegram channel](https://t.me/ManeuverStudio) · [Message Taha Zarif (@taha_zarif)](https://t.me/taha_zarif)
+<img src="media/branding/hero.png" alt="Maneuver Studio — Design. Code. Fly." width="100%">
 
 <p align="center">
-  <a href="https://github.com/tahazarif10/ManeuverStudio/releases/download/updates/ManeuverStudio-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-18755D?style=for-the-badge" alt="Download for Windows"></a><br>
-  <strong>Windows x64</strong> &middot; Approximately 292 MB initial download<br>
-  Setup installs dependencies automatically. No Git or terminal required.<br>
-  <small>The beta installer is currently unsigned.</small>
+  <a href="https://github.com/tahazarif10/ManeuverStudio/releases/download/updates/ManeuverStudio-Setup.exe"><img src="media/branding/windows.png" width="270" alt="Download for Windows"></a><br>
+  <strong>Windows x64</strong> · <a href="https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.3-beta">v0.2.3-beta</a> · Source Available<br>
+  <a href="https://t.me/ManeuverStudio">Telegram channel</a> · <a href="https://t.me/taha_zarif">Message Taha Zarif</a> · <a href="#installation">Installation</a> · <a href="#technical-documentation">Documentation</a>
 </p>
 
-<img src="media/branding/hero.png" alt="Maneuver Studio: Design. Code. Fly." width="100%">
+# Write a Python controller. Watch a Tello fly.
 
-<p align="center">
-  <img src="media/branding/status.svg" alt="Status: Experimental">
-  <img src="media/branding/platform.svg" alt="Platform: Windows">
-  <img src="media/branding/python.svg" alt="Python: DJITelloPy">
-  <img src="media/branding/physics.svg" alt="Physics: MuJoCo">
-</p>
+Build a course, point a camera at it and run your own code against a simulated Ryze Tello. Maneuver Studio pairs **MuJoCo physics** with **DJITelloPy** and a live **720p camera**. Your OpenCV code works from the pixels the drone sees.
 
-Maneuver Studio is a Windows robotics simulator for writing Python flight controllers and testing them on a simulated Ryze Tello. Configure the robot, build a course, and see how your code responds to onboard video and flight telemetry.
+![Qualification flight approaching the gate with onboard video, altitude, speed and range readings](media/screenshots/flight.webp)
 
-> [!IMPORTANT]
-> **Maneuver Studio v0.2.3-beta is now available.** The World Editor & Robotics Update adds surface markers, decals, color cards, groups, portable prefabs and finite Tello mirrors. It also improves navigation and fixes elevated-platform relaunch landings. Installations from v0.2.0-beta need the new installer once. The Windows application and simulator source, project assets, setup scripts and tests are published under PolyForm Shield 1.0.0 (Source Available). [View the beta release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.3-beta) or follow the quick start below to build from source. Follow Telegram for full-length demos and troubleshooting walkthroughs.
-
-## From code to flight
-
-[![Watch the autonomous flight demo. AprilTag 42 is visible above the gate in the onboard camera.](media/videos/flight-preview.jpg)](media/videos/flight-demo.mp4)
-
-The Python controller detects AprilTag 36h11 ID 42 from onboard frames, aligns with the opening, passes through one gate with zero collisions, and lands. [Watch the 70-second demo](media/videos/flight-demo.mp4).
-
-## Studio workspaces
+## See it in flight
 
 <table>
 <tr>
-<td width="50%" valign="top">
-<img src="media/screenshots/robot.jpg" alt="Tello robot configurator with the forward camera selected."><br>
-<strong>Robot configuration</strong><br>
-Inspect the Tello assembly and its onboard sensors.
-</td>
-<td width="50%" valign="top">
-<img src="media/screenshots/world.jpg" alt="World editor showing a laboratory course, an AprilTag gate and a landing pad."><br>
-<strong>World editor</strong><br>
-Arrange gates, obstacles, landing areas and vision markers.
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<img src="media/screenshots/programming.jpg" alt="Python editor showing an AprilTag controller and Tello SDK reference."><br>
-<strong>Python programming</strong><br>
-Write a controller and run it inside the simulation.
-</td>
-<td width="50%" valign="top">
-<img src="media/screenshots/simulation.jpg" alt="Simulation showing the Tello approaching a gate alongside live video and telemetry."><br>
-<strong>Live simulation</strong><br>
-Watch flight in 3D with onboard video and telemetry.
-</td>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/tahazarif10/ManeuverStudio/main/media/videos/trailer.mp4"><img src="media/videos/trailer.webp" alt="Play the Maneuver Studio trailer"></a><br>
+<strong>Product trailer</strong> · 0:44<br>From the Tello assembly to a gate crossing.</td>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/tahazarif10/ManeuverStudio/main/media/videos/walkthrough.mp4"><img src="media/videos/walkthrough.webp" alt="Play the Qualification walkthrough"></a><br>
+<strong>Guided walkthrough</strong> · 2:02<br>Inspect the course, read the code and follow the flight.</td>
 </tr>
 </table>
 
-<details>
-<summary>Flight Review · temporarily unavailable</summary>
+The walkthrough follows a single autonomous run in the **Qualification** course. The controller reads four ArUco station pairs, lands and takes off again at station 3, then finds the gate and returns to base. The simulator recorded **one gate passed and zero contacts**. Flight excerpts play at real speed with cuts between steps. The color card example uses a separate copy of the course.
 
-![Earlier Flight Review preview showing camera footage, telemetry and recorded crossing and landing events.](media/screenshots/review.jpg)
+## Inside the studio
 
-This screenshot shows an earlier Flight Review preview. Automatic flight recording is currently disabled.
+### Configure the camera
 
-</details>
+Inspect the Tello and its sensors. A finite mirror redirects part of the forward camera toward the floor. In this setup, the exposed part of the image still shows the gate ahead.
+
+<p><img width="49%" src="media/screenshots/robot.webp" alt="Tello model with the forward camera selected"> <img width="49%" src="media/screenshots/mirror.webp" alt="Planar mirror position, angle, coverage and reflected field of view"></p>
+
+### Build a reusable course
+
+Group platforms, gates and targets. Save a whole assembly as a portable prefab and reuse it across projects. Set the marker size and white margin independently, import a decal or place a solid color card.
+
+![World Editor with the Qualification course and My Prefabs library](media/screenshots/world.webp)
+
+<p><img width="49%" src="media/screenshots/markers.webp" alt="Two surface-mounted ArUco markers with a custom quiet zone"> <img width="49%" src="media/screenshots/color.webp" alt="Red color card placed on the floor beside two raised stations"></p>
+
+### Connect code to camera pixels
+
+The controller flips the reflected view vertically for ground targets and checks which detections fall inside the mirror. It draws its own outlines with OpenCV. Compare the processed view with live telemetry as the aircraft moves.
+
+<p><img width="49%" src="media/screenshots/python.webp" alt="Python code for reflection correction and ArUco detection"> <img width="49%" src="media/screenshots/vision.webp" alt="Processed onboard station markers beside live flight telemetry"></p>
+
+## Installation
+
+1. [Download the Windows x64 installer](https://github.com/tahazarif10/ManeuverStudio/releases/download/updates/ManeuverStudio-Setup.exe). The beta installer is currently **unsigned**.
+2. Run setup with an internet connection. It installs dependencies automatically, with approximately 292 MB to download on a fresh machine. No Git or terminal required.
+3. For subsequent releases, open **Settings → Updates → Check for updates**. Review the release notes and choose **Download and install**. If you have v0.2.0-beta, run the current installer once to enable updates.
+
+**Beta status** · Flight Review is temporarily unavailable and automatic recording is disabled. See the [World Editor & Robotics Update](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.3-beta) for release notes.
 
 ## Compatibility
 
@@ -76,10 +64,10 @@ This screenshot shows an earlier Flight Review preview. Automatic flight recordi
 | Native Tello UDP SDK | An unchanged Python `socket` script sent standard commands and received replies over loopback. The takeoff/landing example passed twice. |
 | Live 720p video and native HighGUI | `get_frame_read()` delivered 1280×720 frames. `cv2.imshow()`, multiple windows and trackbars were exercised. |
 | NumPy and Python math | NumPy supported frame processing. All 57 public `math` functions, five constants and nine exception cases matched standalone CPython 3.13.17. |
-| AprilTag | OpenCV and `pupil_apriltags` detected tags in live onboard video. The showcase used onboard vision for autonomous gate traversal. |
+| AprilTag | OpenCV and `pupil_apriltags` detected tags in live onboard video. An earlier flight demo used AprilTag 42 for gate traversal. |
 | World marker families | AprilTag `tag36h11`, ArUco `DICT_4X4_50` and `DICT_5X5_100` passed pattern and detector checks. |
 
-**Known limitations.** Live onboard ArUco validation remains pending. Managed Python supports `threading`, `queue.Queue`, `asyncio` and executors; concurrent workloads and controller cancellation passed targeted tests. Serialize SDK commands that expect replies. Hardware-only commands and forward-facing EDU pad detection are unsupported.
+**Known limitations.** The walkthrough exercises DICT_4X4_50 in live video. Managed Python supports `threading`, `queue.Queue`, `asyncio` and executors. Concurrent workloads and controller cancellation passed targeted tests. Serialize SDK commands that expect replies. Hardware-only commands and forward-facing EDU pad detection are unsupported.
 
 ## Advanced flight control
 
@@ -97,7 +85,7 @@ These capabilities passed focused simulator tests during development and the Tel
 
 ## Quick start — build from source
 
-Use Windows x64, Git and PowerShell 5.1 or later with local script execution permitted. First setup requires internet access. To install the published beta:
+Use Windows x64, Git and PowerShell 5.1 or later with local script execution permitted. First setup requires internet access. Build the tagged beta with these commands.
 
 ```powershell
 git clone --branch v0.2.3-beta https://github.com/tahazarif10/ManeuverStudio.git
@@ -105,7 +93,7 @@ cd ManeuverStudio
 .\setup.ps1
 ```
 
-Setup provisions pinned dependencies and builds the application. When setup succeeds, launch it from the repository directory:
+Setup provisions pinned dependencies and builds the application. When setup succeeds, launch it from the repository directory.
 
 ```powershell
 & '.\dist\studio\ManeuverStudio.exe'
@@ -125,4 +113,4 @@ A 30-minute headless SDK endurance run completed during development. Fifty subse
 
 Maneuver Studio is **Source Available** under [PolyForm Shield 1.0.0](LICENSE.md). See the [copyright and branding notice](NOTICE.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-[Share feedback in GitHub Discussions](https://github.com/tahazarif10/ManeuverStudio/discussions).
+[Share feedback in GitHub Discussions](https://github.com/tahazarif10/ManeuverStudio/discussions). If you use Maneuver Studio, consider starring the repository to help other robotics developers find it.
