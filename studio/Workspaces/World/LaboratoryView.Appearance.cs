@@ -33,6 +33,8 @@ public partial class LaboratoryView
 
     private void UpdateColors(LabObject item)
     {
+        bool card=item.AssetId==GateMarker.CardAsset;
+        Appearance.Visibility=MaterialSection.Visibility=card ? Visibility.Collapsed : Visibility.Visible;
         string? previous=Region;
         regions=item.Regions().OrderBy(key=>key switch {"#50545B"=>3,"#3D4146"=>2,"#FAFCFF" or "#9DB1C9"=>1,_=>0}).ToArray();
         PaintRegion.ItemsSource=regions.Select((key,index)=>key switch
@@ -40,6 +42,8 @@ public partial class LaboratoryView
             "#23D5B4"=>"Frame", "#50545B"=>"Feet", "#FF7819"=>item.AssetId=="ring" ? "Ring" : "Body",
             "#3D4146"=>item.AssetId=="cone" ? "Base" : "Supports", "#2763B9"=>"Exterior", "#9DB1C9"=>"Ribs",
             "#112D61"=>"Interior", "#FAFCFF"=>item.AssetId=="pad" ? "Marking" : "Stripes",
+            "#FFFFFF" when item.StandaloneMarker=>"Background",
+            "#000000" when item.StandaloneMarker=>"Pattern",
             _=>key.StartsWith('#') ? "Body" : key
         }).ToArray();
         PaintRegion.SelectedIndex=Math.Max(0,Array.IndexOf(regions,previous));
@@ -54,10 +58,37 @@ public partial class LaboratoryView
         syncing=false;
     }
 
+    private bool PaintingCard => PickerPanel.Parent==CardPickerHost && CurrentMarker?.CardColor!=null;
+
+    private string? SelectedPaint => PaintingCard ? CurrentMarker!.CardColor :
+        Region is {} key ? Active?.ColorFor(key) : null;
+
+    private void RestorePicker()
+    {
+        if (PickerPanel.Parent!=CardPickerHost) return;
+        PickerPanel.Visibility=Visibility.Collapsed;
+        CardPickerHost.Children.Remove(PickerPanel);
+        PaintHost.Children.Add(PickerPanel);
+        PaintRegion.Visibility=Visibility.Visible;
+    }
+
+    private void ChooseCardColor(object sender,RoutedEventArgs e)
+    {
+        if (PaintingCard) { RestorePicker(); return; }
+        PaintHost.Children.Remove(PickerPanel);
+        CardPickerHost.Children.Add(PickerPanel);
+        PaintRegion.Visibility=Visibility.Collapsed;
+        PickerPanel.Visibility=Visibility.Visible;
+        syncing=true;
+        ReadPaint();
+        syncing=false;
+        PickerPanel.BringIntoView();
+    }
+
     private void ReadPaint()
     {
-        if (Active is not {} item || Region is not {} region) return;
-        var color=(Color)ColorConverter.ConvertFromString(item.ColorFor(region));
+        if (SelectedPaint is not {} hex) return;
+        var color=(Color)ColorConverter.ConvertFromString(hex);
         double r=color.R/255d,g=color.G/255d,b=color.B/255d;
         value=Math.Max(r,Math.Max(g,b));
         double range=value-Math.Min(r,Math.Min(g,b));
@@ -90,6 +121,12 @@ public partial class LaboratoryView
 
     private LabObject Painted(LabObject item,string hex)
     {
+        if (PaintingCard)
+        {
+            var tags=item.Markers.ToArray();
+            tags[markerSelection]=tags[markerSelection] with {CardColor=hex};
+            return item with {Markers=tags};
+        }
         var colors=new Dictionary<string,string>(item.Colors);
         if (hex==Region) colors.Remove(Region!);
         else colors[Region!]=hex;
@@ -98,8 +135,8 @@ public partial class LaboratoryView
 
     private void ApplyPaint(string hex)
     {
-        if (Active is not {Locked:false} item || Region==null) return;
-        if (item.ColorFor(Region)==hex) { RenderScene(); return; }
+        if (Active is not {Locked:false} item || SelectedPaint is not {} current) return;
+        if (current==hex) { RenderScene(); return; }
         EditOne(Painted(item,hex),"Color applied");
         lastColors.Remove(hex);
         lastColors.Insert(0,hex);
@@ -111,12 +148,13 @@ public partial class LaboratoryView
 
     private void ResetPaint(object sender,RoutedEventArgs e)
     {
-        if (Active is {} item && item.Colors.Count!=0) EditOne(item with {Colors=new()},"Colors restored");
+        if (PaintingCard) ApplyPaint("#FF0000");
+        else if (Active is {} item && item.Colors.Count!=0) EditOne(item with {Colors=new()},"Colors restored");
     }
 
     private void PaintEdited(object sender,RoutedEventArgs e)
     {
-        if (syncing || Active==null || Region==null) return;
+        if (syncing || SelectedPaint==null) return;
         string hex=PaintHex.Text.Trim().ToUpperInvariant();
         if (sender!=PaintHex)
         {
@@ -152,10 +190,11 @@ public partial class LaboratoryView
 
     private void PreviewColor()
     {
-        if (Active is not {} item || Region==null) return;
+        if (Active is not {} item || SelectedPaint==null) return;
         picking=true;
         var color=Hsv(saturation,value);
         PaintFields(color);
+        if (PaintingCard) CardPreview.Background=new SolidColorBrush(color);
         RenderScene(Replace(Painted(item,LabObject.Hex(color))));
     }
 

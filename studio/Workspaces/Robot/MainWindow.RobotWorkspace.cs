@@ -22,6 +22,7 @@ public partial class MainWindow
         }
 
         robotComposition = show;
+        BindRobotNavigation(show);
         if (!show) HideTelloCatalog();
         ContinueTello.Visibility = show && TelloCatalogActive ? Visibility.Visible : Visibility.Collapsed;
         InspectorTabs.Visibility = LegacyViewportHeader.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
@@ -62,7 +63,7 @@ public partial class MainWindow
         InspectorMenu.IsChecked = show;
         InspectorSplitter.IsEnabled = show;
         InspectorColumn.MinWidth = show ? 216 : 0;
-        InspectorColumn.Width = new GridLength(show ? (catalog ? 286 : 246) : 0);
+        InspectorColumn.Width = new GridLength(show ? (catalog ? 236 : 246) : 0);
         if (catalog) TelloProjectHeading.Text = projectFile is null ? "Tello assembly" :
             Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(projectFile));
         InspectorGap.Width = new GridLength(show ? 4 : 0);

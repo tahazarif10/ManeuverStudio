@@ -21,6 +21,7 @@ class ModuleCameraCapture:
         # Rendering and forward kinematics own a private model and data.
         self._model = copy(sim.model)
         self._camera = camera
+        self._mirror = getattr(sim, "mirror", None)
         self._info = info
         self._packet = folder / f"camera-{info.sensor_id}.json"
         self._recording = recording
@@ -94,7 +95,12 @@ class ModuleCameraCapture:
                             mujoco.mj_setState(self._model, data, state, self._state_type)
                             mujoco.mj_forward(self._model, data)
                             renderer.update_scene(data, camera=self._camera, scene_option=scene_option)
-                            bgr = cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR)
+                            if self._mirror:
+                                from simulation.mirror import render_rgb
+                                rgb = render_rgb(renderer, self._mirror, self._model, self._camera)
+                            else:
+                                rgb = renderer.render()
+                            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                             ok, png = cv2.imencode(".png", bgr, [cv2.IMWRITE_PNG_COMPRESSION, 1])
                             if not ok:
                                 raise OSError("Experimental camera PNG encoding failed")

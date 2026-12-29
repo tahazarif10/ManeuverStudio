@@ -72,10 +72,27 @@ def add_laboratory_objects(world, assets, path):
         return " ".join(map(str, values))
 
     materials = {}
+    decal_images = set()
     with open(path, encoding="utf-8") as source:
         objects = json.load(source)
     for index, obj in enumerate(objects):
         body = ET.SubElement(world, "body", name=f"lab_asset_{index}")
+        if "decal" in obj:
+            decal = obj["decal"]
+            digest = decal["hash"]
+            if not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise ValueError("Invalid decal image identifier")
+            name = "decal_" + digest
+            if digest not in decal_images:
+                image = Path(path).resolve().parent / "decals" / (digest + ".png")
+                ET.SubElement(assets, "texture", name=name, type="2d", file=str(image), nchannel="4", colorspace="linear")
+                # MuJoCo selects the transparent pass by material alpha, not texture alpha.
+                ET.SubElement(assets, "material", name=name, texture=name, rgba="1 1 1 .99" if decal["alpha"] else "1 1 1 1",
+                              specular="0")
+                decal_images.add(digest)
+            ET.SubElement(body, "site", type="box", material=name,
+                          pos=numbers(decal["center"]), xyaxes=numbers(decal["x"] + decal["y"]),
+                          size=numbers([decal["width"]/2, decal["height"]/2, .000001]))
         for i, part in enumerate(obj["parts"]):
             color = part["rgb"]
             if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):

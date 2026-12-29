@@ -16,7 +16,7 @@ internal sealed class WorldAsset(string id, string name, string category, Action
     public string Category => category;
     public AssetGeometry Geometry => geometry.Value;
     public Rect3D Bounds => Geometry.Bounds;
-    public string Collision => MarkerPatterns.ForAsset(Id) is null ? "Static" : "None";
+    public string Collision => Id!=GateMarker.CardAsset && MarkerPatterns.ForAsset(Id) is null ? "Static" : "None";
     private readonly Lazy<AssetGeometry> geometry = new(() =>
     {
         var result = new AssetGeometry();
@@ -74,6 +74,7 @@ internal sealed class WorldAsset(string id, string name, string category, Action
         MarkerTemplate("marker-apriltag", MarkerPatterns.AprilTag),
         MarkerTemplate("marker-aruco4", MarkerPatterns.Aruco4),
         MarkerTemplate("marker-aruco5", MarkerPatterns.Aruco5),
+        new(GateMarker.CardAsset,"Color Card","Vision & Markers",g=>LabGeometry.BuildPrint(g,GateMarker.RedCard)),
         new("gate", "Race Gate", "Flight & Racing", g => g.Gate()),
         new("ring", "Flight Ring", "Flight & Racing", g => g.Ring()),
         new("tunnel", "Tunnel", "Flight & Racing", g => g.Tunnel()),

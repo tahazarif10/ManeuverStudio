@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -140,6 +142,18 @@ public partial class MainWindow
 
     private static readonly byte[] ThumbnailCurve = Enumerable.Range(0, 256)
         .Select(level => (byte)Math.Round(255 * Math.Pow(level / 255.0, .62))).ToArray();
+
+    private void RecentCardHover(object sender, MouseEventArgs e)
+    {
+        var card = (Button)sender;
+        if (card.Template.FindName("CardSurface", card) is not Grid surface ||
+            card.Template.FindName("CardHover", card) is not Border hover) return;
+        if (surface.RenderTransform is not TranslateTransform slide)
+            surface.RenderTransform = slide = new TranslateTransform();
+        int duration = card.IsMouseOver ? 150 : 120;
+        StudioMotion.Move(slide, TranslateTransform.YProperty, card.IsMouseOver && StudioMotion.Enabled ? -3 : 0, duration);
+        StudioMotion.Move(hover, OpacityProperty, card.IsMouseOver ? 1 : 0, duration);
+    }
 
     private async void OpenRecentProject(object sender, RoutedEventArgs e)
     {

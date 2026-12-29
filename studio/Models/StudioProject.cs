@@ -222,7 +222,10 @@ internal sealed record StudioProject(int Version, string Mission, StudioScenario
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorldPreset = null,
     string RobotModelId = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudioTelloConfiguration? TelloComponents = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LabObject[]? LaboratoryObjects = null, WorldRobotPose? RobotPose=null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LabObject[]? LaboratoryObjects = null, WorldRobotPose? RobotPose=null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorldDecal[]? Decals=null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanarMirror? Mirror=null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LabGroup[]? Groups=null)
 {
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -250,10 +253,17 @@ internal sealed record StudioProject(int Version, string Mission, StudioScenario
         model.RequireScenario(saved.Scenario);
         saved.Robot?.Validate();
         saved.TelloComponents?.Validate(model.ModelId);
+        saved.Mirror?.Validate();
         LabGeometry.Require(saved.LaboratoryObjects,saved.WorldPreset);
+        LabGroup.Require(saved.Groups, saved.LaboratoryObjects, saved.WorldPreset);
         var source = saved.ResolveMission(path);
         if (!File.Exists(source))
             throw new FileNotFoundException($"Project mission file was not found: {source}", source);
+        if(saved.Decals is {Length:>0} decals)
+        {
+            if(saved.WorldPreset!=LaboratoryWorld) throw new InvalidDataException("Decals require a laboratory scene.");
+            saved=saved with {Decals=WorldDecal.Read(decals,saved.LaboratoryObjects??[],path)};
+        }
         return saved;
     }
 
@@ -283,7 +293,8 @@ internal sealed record StudioProject(int Version, string Mission, StudioScenario
     public static void Save(string path, string mission, StudioScenario scenario, CourseObject[] course,
         StudioRobotModel model, StudioRobotConfiguration? robot = null, StudioExecution? execution = null,
         string? worldPreset = null, bool overwrite = true, StudioTelloConfiguration? telloComponents = null,
-        LabObject[]? laboratoryObjects = null, WorldRobotPose? robotPose=null)
+        LabObject[]? laboratoryObjects = null, WorldRobotPose? robotPose=null, WorldDecal[]? decals=null,
+        PlanarMirror? mirror=null, LabGroup[]? groups=null)
     {
         RequireWorldPreset(worldPreset,model.ModelId);
         ValidateProjectData(scenario, course, robotPose);
@@ -299,10 +310,19 @@ internal sealed record StudioProject(int Version, string Mission, StudioScenario
         if (model.ModelId == StudioTelloConfiguration.Tello)
             telloComponents ??= StudioTelloConfiguration.Stock();
         telloComponents?.Validate(model.ModelId);
+        mirror?.Validate();
         LabGeometry.Require(laboratoryObjects,worldPreset);
+        LabGroup.Require(groups, laboratoryObjects, worldPreset);
+        if(decals is {Length:>0})
+        {
+            if(worldPreset!=LaboratoryWorld || decals.Any(d=>d.Image?.Hash!=d.Hash || !d.Valid(Array.Find(laboratoryObjects??[],o=>o.Id==d.Host))))
+                throw new InvalidDataException("Cannot save an invalid decal.");
+            foreach(var d in decals.DistinctBy(d=>d.Hash)) d.Image!.Store(DecalImage.DirectoryFor(path));
+        }
         var project = new StudioProject(CurrentVersion, Path.GetRelativePath(folder, mission), scenario, course,
             robot, execution, worldPreset, model.ModelId, telloComponents,
-            laboratoryObjects is { Length: >0 } ? laboratoryObjects : null,robotPose);
+            laboratoryObjects is { Length: >0 } ? laboratoryObjects : null,robotPose,decals is {Length:>0}?decals:null,mirror,
+            groups is { Length: >0 } ? groups : null);
         AtomicTextFile.Write(path, JsonSerializer.Serialize(project, JsonOptions), overwrite);
     }
 }

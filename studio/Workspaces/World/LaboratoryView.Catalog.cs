@@ -27,7 +27,8 @@ public partial class LaboratoryView
         ("Industrial","#B49CFF","M2,22 V10 L8,6 V12 L14,7 V13 H17 V2 H21 V22 Z M6,17 H8 M12,17 H14"),
         ("Nature","#A2F658","M4,20 C-1,5 10,3 22,2 Q23,22 4,20 L1,23 M4,20 L17,7 M9,15 V10 M10,14 H16"),
         ("Lighting","#FFE254","M8,18 C8,14 4,14 4,9 A8,8 0 1 1 20,9 C20,14 16,14 16,18 Z M9,22 H15 M12,18 V11"),
-        ("Custom","#FF77A1","M2,7 L12,2 22,7 V18 L12,23 2,18 Z M2,7 L12,12 22,7 M12,12 V23 M6,16 H9 M16,16 H19")
+        ("Custom","#FF77A1","M2,7 L12,2 22,7 V18 L12,23 2,18 Z M2,7 L12,12 22,7 M12,12 V23 M6,16 H9 M16,16 H19"),
+        (PrefabLibrary.Category,"#75F7D5","M12,1 L23,7 12,13 1,7 Z M1,12 L12,18 23,12 M1,17 L12,23 23,17")
     ];
 
     private sealed record Preferences(string[] Favorites, string[] Recent, double Width,string[]? RecentColors=null);
@@ -121,6 +122,7 @@ public partial class LaboratoryView
     {
         var item = (RadioButton)sender;
         category = (string)item.Tag;
+        if (category==PrefabLibrary.Category) prefabCards=null;
         item.BringIntoView();
         MoveIndicator(item,StudioMotion.SelectionMs);
         if (AssetSearch.Text.Length>0) AssetSearch.Clear();
@@ -181,6 +183,14 @@ public partial class LaboratoryView
     {
         var query = AssetSearch.Text.Trim();
         Indicator.Visibility = query.Length==0 ? Visibility.Visible : Visibility.Hidden;
+        bool prefabs=library && category==PrefabLibrary.Category;
+        ImportPrefab.Visibility=prefabs ? Visibility.Visible : Visibility.Collapsed;
+        ImportModel.Visibility=prefabs ? Visibility.Collapsed : Visibility.Visible;
+        if (prefabs)
+        {
+            FilterPrefabs(query);
+            return;
+        }
         IEnumerable<WorldAsset> matches = library ? WorldAsset.Library.Concat(customAssets) : WorldAsset.Library;
         if (query.Length>0)
             matches = matches.Where(a => a.Name.Contains(query,StringComparison.OrdinalIgnoreCase)
@@ -232,6 +242,19 @@ public partial class LaboratoryView
         RoomNode.BorderBrush=(Brush)Resources["Line"];
         RoomSize.Visibility=Visibility.Collapsed;
         FavoriteStar.Fill=Brushes.Transparent;
+        bool prefab=Tiles.SelectedItem is PrefabCard;
+        selectedPrefab=null;
+        PrefabPreview.Source=null;
+        Turntable.Visibility=prefab ? Visibility.Collapsed : Visibility.Visible;
+        PrefabPreview.Visibility=prefab ? Visibility.Visible : Visibility.Collapsed;
+        PlaceAsset.IsEnabled=!prefab;
+        CopyPreset.Content=prefab ? "Export" : "Copy";
+        PresetName.MaxLength=prefab ? 128 : 64;
+        if (Tiles.SelectedItem is PrefabCard card)
+        {
+            ShowPrefab(card);
+            return;
+        }
         if (Tiles.SelectedItem is not WorldAsset asset)
         {
             Product.Content=null;

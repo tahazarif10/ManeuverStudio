@@ -31,6 +31,7 @@ class TelloVideo:
     def __init__(self, sim, port):
         self.model = copy(sim.model)
         self.camera_id = sim.forward_camera_id
+        self.mirror = getattr(sim, "mirror", None)
         self.shared = None
         if mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "lab_floor") >= 0:
             # Avoid a multisample resolve on each synchronous RGB readback.
@@ -197,7 +198,11 @@ class TelloVideo:
                 mujoco.mj_setState(self.model, data, snapshot, RENDER_STATE)
                 mujoco.mj_forward(self.model, data)
                 renderer.update_scene(data, camera=self.camera_id)
-                rgb = renderer.render()
+                if self.mirror:
+                    from simulation.mirror import render_rgb
+                    rgb = render_rgb(renderer, self.mirror, self.model, self.camera_id)
+                else:
+                    rgb = renderer.render()
             if (rgb.shape[1], rgb.shape[0]) != self.size:
                 rgb = cv2.resize(rgb, self.size, interpolation=cv2.INTER_AREA)
             # Each exposure owns its RGB array. PyAV retains that buffer through encoding.

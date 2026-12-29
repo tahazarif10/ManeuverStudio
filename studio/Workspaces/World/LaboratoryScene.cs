@@ -7,15 +7,24 @@ namespace ManeuverStudio;
 
 // U and V are gate-local metres, relative to the centre of the selected rail face.
 // Scale moves the anchor, while the printed pattern and plate stay in physical metres.
-internal sealed record GateMarker(int Id, double Size, int Rail, int Face, double U, double V,
-    double Angle = 0, bool Plate = true, double Margin = .008, string Family = MarkerPatterns.AprilTag);
+internal sealed record GateMarker([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Id, double Size, int Rail, int Face, double U, double V,
+    double Angle = 0, bool Plate = true, double Margin = .008, string? Family = MarkerPatterns.AprilTag, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanarMount? Mount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? QuietZone = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CardColor = null)
+{
+    internal const string CardAsset = "color-card";
+    internal static readonly GateMarker RedCard = new(null,.15,0,2,0,0,Plate:false,Family:null,QuietZone:0,CardColor:"#FF0000");
+    internal double WhiteMargin => QuietZone ?? (CardColor!=null ? 0 : Size/MarkerPatterns.Definition(Family!).Cells);
+    internal double TotalSize => Size+2*WhiteMargin;
+    internal double OuterRadius => TotalSize/2+(Plate ? Margin : 0);
+}
 
 internal sealed record LabObject(Guid Id, string AssetId, string Name, Vector3D Position, Vector3D Rotation,
     Vector3D Scale, bool Visible, bool Locked, Dictionary<string,string> Colors, GateMarker[] Markers,
     Dictionary<string,double>? Parameters=null, Dictionary<string,string>? Finishes=null)
 {
     [JsonIgnore] public WorldAsset Asset => Equipment.Resolve(this);
-    [JsonIgnore] public bool StandaloneMarker => MarkerPatterns.ForAsset(AssetId) is not null;
+    [JsonIgnore] public bool StandaloneMarker => AssetId==GateMarker.CardAsset || MarkerPatterns.ForAsset(AssetId) is not null;
     [JsonIgnore] public Matrix3D Frame
     {
         get
@@ -42,6 +51,7 @@ internal sealed record LabObject(Guid Id, string AssetId, string Name, Vector3D 
     public static LabObject Create(WorldAsset asset, Vector3D pos) =>
         asset.Preset is {} template ? template with {Id=Guid.NewGuid(),Position=pos} :
             new(Guid.NewGuid(),asset.Id,asset.Name,pos,new(),new(1,1,1),true,false,new(),
+                asset.Id==GateMarker.CardAsset ? [GateMarker.RedCard] :
                 MarkerPatterns.ForAsset(asset.Id) is {} family ? [new(0,.16,0,2,0,0, Plate:false, Family:family)] : []);
 
     public static Color Original(GeometryModel3D part) =>
@@ -89,6 +99,7 @@ internal sealed record LabObject(Guid Id, string AssetId, string Name, Vector3D 
 
     public Matrix3D MarkerFrame(GateMarker marker)
     {
+        if (marker.Mount is {} mount) return mount.Frame(this, marker);
         if (StandaloneMarker) return Frame;
         var face=Surface(marker.Rail,marker.Face);
         var origin=Transform.Transform(face.Origin+face.Right*marker.U+face.Up*marker.V);
@@ -103,7 +114,7 @@ internal sealed record LabObject(Guid Id, string AssetId, string Name, Vector3D 
 
 internal static class LabGeometry
 {
-    private static readonly Dictionary<(string Family,int Id,double Size,bool Plate,double Margin), AssetGeometry> Prints = new();
+    private static readonly Dictionary<(string? Family,int? Id,string? Color,double Size,bool Plate,double Margin,double WhiteMargin), AssetGeometry> Prints = new();
 
     internal record Part(MeshGeometry3D Mesh, Matrix3D Transform, string Color, bool Solid, bool Print=false,string Finish="Default")
     {
@@ -126,7 +137,7 @@ internal static class LabGeometry
     public static IEnumerable<Part> Print(LabObject item, GateMarker marker)
     {
         var frame=item.MarkerFrame(marker);
-        var key=(marker.Family,marker.Id,marker.Size,marker.Plate,marker.Margin);
+        var key=(marker.Family,marker.Id,marker.CardColor,marker.Size,marker.Plate,marker.Margin,marker.WhiteMargin);
         if (!Prints.TryGetValue(key,out var geometry))
         {
             geometry=new AssetGeometry();
@@ -138,15 +149,22 @@ internal static class LabGeometry
         foreach (var part in geometry.Model.Children.OfType<GeometryModel3D>())
         {
             string color=LabObject.Hex(LabObject.Original(part));
-            yield return new((MeshGeometry3D)part.Geometry,frame,color,!item.StandaloneMarker && color!="#000000",true);
+            yield return new((MeshGeometry3D)part.Geometry,frame,color,marker.CardColor==null && marker.Mount==null && !item.StandaloneMarker && color!="#000000",true);
         }
     }
 
     internal static void BuildPrint(AssetGeometry geometry, GateMarker marker)
     {
-        var rows=MarkerPatterns.Read(marker.Family,marker.Id);
+        if (marker.CardColor is {} color)
+        {
+            if (marker.WhiteMargin>0)
+                geometry.Box(0,0,.001,marker.TotalSize,marker.TotalSize,.001,"#FFFFFF");
+            geometry.Box(0,0,.0016,marker.Size,marker.Size,.0002,color);
+            return;
+        }
+        var rows=MarkerPatterns.Read(marker.Family!,marker.Id!.Value);
         double cell=marker.Size/rows.Length;
-        double side=marker.Size+2*cell;
+        double side=marker.TotalSize;
         double middle=(rows.Length-1)*.5;
         double baseZ=marker.Plate ? .008 : .0005;
         if (marker.Plate)
@@ -181,7 +199,7 @@ internal static class LabGeometry
         if (errorMessage!=null) throw new InvalidDataException(errorMessage);
     }
 
-    public static string? Validate(LabObject item)
+    public static string? Validate(LabObject item,bool checkAutoFootprint=false)
     {
         static bool Finite(Vector3D vector) => double.IsFinite(vector.LengthSquared);
         if (!WorldAsset.Library.Any(a=>a.Id==item.AssetId) || string.IsNullOrWhiteSpace(item.Name)
@@ -203,22 +221,40 @@ internal static class LabGeometry
             return "A standalone marker must contain one pattern.";
         foreach (var tag in item.Markers)
         {
-            if ((!item.StandaloneMarker && item.AssetId is not ("gate" or "pad")) || tag==null ||
-                (item.AssetId=="pad" && (tag.Rail!=0 || tag.Face!=2)) || tag.Id<0 ||
-                tag.Id>=MarkerPatterns.Definition(tag.Family).Count || tag.Rail is <0 or >3 || tag.Face is <0 or >5
-                || !double.IsFinite(tag.Size+tag.U+tag.V+tag.Angle+tag.Margin) || tag.Size<.008 || tag.Margin<0)
+            if (tag==null || (tag.Mount==null && !item.StandaloneMarker && item.AssetId is not ("gate" or "pad")) ||
+                (tag.Mount==null && item.AssetId=="pad" && (tag.Rail!=0 || tag.Face!=2)) ||
+                (item.AssetId==GateMarker.CardAsset && tag.CardColor==null) ||
+                (tag.CardColor is {} rgb
+                    ? rgb.Length!=7 || rgb[0]!='#' || !rgb.Skip(1).All(Uri.IsHexDigit) || tag.Plate ||
+                      tag.Id!=null || tag.Family!=null || tag.QuietZone==null ||
+                      (item.AssetId!=GateMarker.CardAsset && tag.Mount==null)
+                    : tag.Id is not int id || id<0 || tag.Family==null || id>=MarkerPatterns.Definition(tag.Family).Count) || tag.Rail is <0 or >3 || tag.Face is <0 or >5
+                || !double.IsFinite(tag.Size+tag.U+tag.V+tag.Angle+tag.Margin) || tag.Size<=0 || tag.Margin<0 || tag.QuietZone<0 || !double.IsFinite(tag.TotalSize+2*tag.Margin))
                 return "Check the marker family, ID, size and mount.";
-            if (item.StandaloneMarker) continue;
-            var s=item.Surface(tag.Rail,tag.Face);
-            double edge=tag.Size*(.5+1d/MarkerPatterns.Definition(tag.Family).Cells)*
-                (Math.Abs(Math.Cos(tag.Angle*Math.PI/180))+Math.Abs(Math.Sin(tag.Angle*Math.PI/180)));
-            double extra=tag.Plate ? 0 : edge;
-            if (item.AssetId=="pad" && item.Value("circle")==1 &&
-                Math.Pow(Math.Abs(tag.U)+extra/item.Scale.X,2)+Math.Pow(Math.Abs(tag.V)+extra/item.Scale.Y,2)>s.Width*s.Width/4)
-                return "Marker outside circular pad.";
-            if ((s.Width/2-Math.Abs(tag.U))*item.Transform.Transform(s.Right).Length+1e-8<extra ||
-                (s.Height/2-Math.Abs(tag.V))*item.Transform.Transform(s.Up).Length+1e-8<extra)
-                return "Keep the anchor on the rail. Use a plate for overhang.";
+            if (tag.Mount is {} mount)
+            {
+                if (!mount.Valid(item,tag,checkAutoFootprint || tag.QuietZone.HasValue)) return "Marker does not fit its mounting surface. Adjust the print or its position.";
+            }
+            else if (item.StandaloneMarker) continue;
+            else
+            {
+                var s=item.Surface(tag.Rail,tag.Face);
+                double edge=tag.TotalSize/2*
+                    (Math.Abs(Math.Cos(tag.Angle*Math.PI/180))+Math.Abs(Math.Sin(tag.Angle*Math.PI/180)));
+                double extra=tag.Plate ? 0 : edge;
+                if (item.AssetId=="pad" && item.Value("circle")==1)
+                {
+                    double radians=tag.Angle*Math.PI/180;
+                    double radius=tag.Plate ? 0 : tag.TotalSize/(2*item.Scale.X);
+                    double x=radius*Math.Cos(radians),y=radius*Math.Sin(radians);
+                    bool Inside(double u,double v)=>(tag.U+u)*(tag.U+u)+(tag.V+v)*(tag.V+v)<=s.Width*s.Width/4+1e-12;
+                    if (!(Inside(x-y,x+y) && Inside(x+y,y-x) && Inside(-x+y,-x-y) && Inside(-x-y,x-y)))
+                        return "Marker outside circular pad.";
+                }
+                if ((s.Width/2-Math.Abs(tag.U))*item.Transform.Transform(s.Right).Length+1e-8<extra ||
+                    (s.Height/2-Math.Abs(tag.V))*item.Transform.Transform(s.Up).Length+1e-8<extra)
+                    return "Keep the anchor on the rail. Use a plate for overhang.";
+            }
             var board=new Hull(Print(item,tag).First().Vertices());
             if (boards.Any(other=>Overlap(board,other))) return "Marker plates overlap.";
             boards.Add(board);
@@ -342,6 +378,10 @@ internal static class LabGeometry
             var b=objects[j];
             if (changed!=null && !changed.Contains(a.Id) && !changed.Contains(b.Id)) continue;
             if (!Crosses(boxes[a.Id],boxes[b.Id])) continue;
+            if (a.StandaloneMarker && b.StandaloneMarker &&
+                (a.Markers[0].Mount?.Part==PlanarMount.Room || b.Markers[0].Mount?.Part==PlanarMount.Room) &&
+                Overlap(new Hull(Print(a,a.Markers[0]).First().Vertices()),new Hull(Print(b,b.Markers[0]).First().Vertices())))
+                return "Marker plates overlap.";
             if (Solids(a).Any(first=>Solids(b).Any(second=>Overlap(first,second))))
                 return $"{a.Name} intersects {b.Name}.";
         }

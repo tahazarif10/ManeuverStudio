@@ -109,7 +109,9 @@ public partial class LaboratoryView
         var scene=pending??Objects;
         var item=previewItem??scene.First(o=>o.Id==active.Id);
         var frame=item.Transform;
-        var center=frame.Transform(new Point3D(0,0,item.Asset.Bounds.SizeZ/2));
+        var center=groupMotion?.Pivot ?? frame.Transform(new Point3D(0,0,item.Asset.Bounds.SizeZ/2));
+        if (groupMotion!=null && handle!=null && tool==Tool.Move)
+            center+=item.Position-active.Position;
         double depth=Vector3D.DotProduct(center-Lens.Position,Forward(current));
         if (depth<=.04) return;
         var screen=Project(center);
@@ -139,7 +141,7 @@ public partial class LaboratoryView
                 foreach (var tag in source.Markers)
                 {
                     var plane=source.MarkerFrame(tag);
-                    double r=tag.Size*.625+(tag.Plate ? tag.Margin : 0);
+                    double r=tag.OuterRadius;
                     Point Corner(int a,int b)=>Project(plane.Transform(new Point3D(a*r,b*r,tag.Plate ? .009 : .0015)));
                     clip.Children.Add(PolygonOf([Corner(-1,-1),Corner(1,-1),Corner(1,1),Corner(-1,1)]));
                 }
@@ -148,13 +150,13 @@ public partial class LaboratoryView
         }
         foreach (var tag in item.Markers)
         {
-            double extent=tag.Size*.625+(tag.Plate ? tag.Margin : 0);
+            double extent=tag.OuterRadius;
             var tagFrame=item.MarkerFrame(tag);
             foreach (double a in new[]{-extent,extent})
             foreach (double b in new[]{-extent,extent})
                 top=Math.Min(top,Project(tagFrame.Transform(new Point3D(a,b,.01))).Y);
         }
-        if (editingDimensions && pendingMarker==null && handle==null)
+        if (groupMotion==null && !item.StandaloneMarker && editingDimensions && pendingMarker==null && handle==null)
         {
             DrawDimensions(item);
             return;
@@ -170,7 +172,8 @@ public partial class LaboratoryView
             }
             return;
         }
-        if (tool==Tool.Select || scene.Any(o=>o.Locked && selected.Contains(o.Id))) return;
+        if (tool==Tool.Select || groupMotion is { Editable:false } || (groupMotion!=null && tool==Tool.Scale)
+            || scene.Any(o=>IsLocked(o) && selected.Contains(o.Id))) return;
         if (handle==null)
         {
             pivot=center;
@@ -253,11 +256,13 @@ public partial class LaboratoryView
         return eye+ray*(Vector3D.DotProduct(pivot-eye,normal)/dot)-pivot;
     }
 
-    private static Vector3D Euler(Matrix3D m)
+    internal static Vector3D Euler(Matrix3D m, bool precise=false)
     {
-        double y=Math.Asin(Math.Clamp(-m.M13,-1,1));
-        double x=Math.Abs(m.M13)>.9999999 ? 0 : Math.Atan2(m.M23,m.M33);
-        double z=Math.Abs(m.M13)>.9999999 ? Math.Atan2(-m.M21,m.M22) : Math.Atan2(m.M12,m.M11);
+        double cosY=Math.Sqrt(m.M11*m.M11+m.M12*m.M12);
+        bool singular=precise ? cosY<1e-12 : Math.Abs(m.M13)>.9999999;
+        double y=precise ? Math.Atan2(-m.M13,cosY) : Math.Asin(Math.Clamp(-m.M13,-1,1));
+        double x=singular ? 0 : Math.Atan2(m.M23,m.M33);
+        double z=singular ? Math.Atan2(-m.M21,m.M22) : Math.Atan2(m.M12,m.M11);
         return new Vector3D(x,y,z)*(180/Math.PI);
     }
 
@@ -298,7 +303,14 @@ public partial class LaboratoryView
             m.RotateAt(new Quaternion(axis,degrees),pivot);
             return o with {Rotation=Euler(m),Position=new Vector3D(m.OffsetX,m.OffsetY,m.OffsetZ)};
         }
-        pending=Objects.Select(Change).ToArray();
+        if (groupMotion is {} motion)
+        {
+            var transform=Matrix3D.Identity;
+            if (tool==Tool.Move) transform.Translate(delta);
+            else if (tool==Tool.Rotate) transform.RotateAt(new Quaternion(axis,degrees),pivot);
+            (pending,pendingGroups)=motion.Apply(transform);
+        }
+        else pending=Objects.Select(Change).ToArray();
         var error=Check(pending);
         valid=error==null;
         string feedback=tool switch

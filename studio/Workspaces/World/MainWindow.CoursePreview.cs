@@ -18,6 +18,8 @@ public partial class MainWindow
     private long lastMove;
 
     private bool closingEditor;
+    private bool returningToWorld;
+    private Task<bool>? cancelRobotStartup;
 
     private async void ToggleCoursePreview(object sender, RoutedEventArgs e)
     {
@@ -100,15 +102,17 @@ public partial class MainWindow
             {
                 while (await process.StandardOutput.ReadLineAsync() is { } line)
                 {
+                    if (cancelRobotStartup != null) continue;
                     await RenderCoursePreviewAsync(line, frames);
                     OverviewCommandPresented();
                 }
                 await process.WaitForExitAsync();
-                if (process.ExitCode != 0)
+                if (process.ExitCode != 0 && (cancelRobotStartup is null || !await cancelRobotStartup))
                     Status.Text = WorkerFailureStatus(process.ExitCode, "3D editor failed");
             }
             finally
             {
+                if (cancelRobotStartup != null) await cancelRobotStartup;
                 DisableOverview();
                 if (!process.HasExited)
                     process.Kill(entireProcessTree: true);
@@ -151,22 +155,47 @@ public partial class MainWindow
             var completed = editorClosed;
             editorClosed = null;
             completed?.TrySetResult();
-            if (activeWorkspace == Workspace.Robot)
+            cancelRobotStartup = null;
+            // The next workspace owns its Inspector and viewport.
+            if (!returningToWorld && activeWorkspace == Workspace.Robot)
             {
                 quadrotorSelected = true;
                 InspectPart(null, changed: true, dimensions: null);
             }
-            RefreshIdleViewport();
+            if (!returningToWorld) RefreshIdleViewport();
+            returningToWorld = false;
         }
     }
 
-    private void CloseCourseEditor()
+    private void CloseCourseEditor(bool enteringWorld = false)
     {
         closingEditor = true;
+        returningToWorld = enteringWorld && TelloCatalogActive;
+        // EOF is only read after the first frame. Cancel an unused, read-only preview
+        // before it builds the scene. Initialized editors still close through stdin.
+        if (returningToWorld && componentPreview is null && componentRequest is null &&
+            coursePreview is { } starting && starting.StartInfo.ArgumentList.Contains("--robot-preview"))
+            cancelRobotStartup = Task.Run(() => CancelRobotStartup(starting));
         if (TelloCatalogActive) HideTelloCatalog();
         EditViewportButton.IsEnabled = CourseTools.IsEnabled = false;
         DisableOverview(); // Closing the input stream ends the editor worker.
         UpdateWorkspaceState();
+    }
+
+    private static bool CancelRobotStartup(Process process)
+    {
+        try
+        {
+            if (process.HasExited) return false;
+            process.Kill(entireProcessTree: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or AggregateException)
+        {
+            // The input pipe is also closed, so normal shutdown remains available.
+            Debug.WriteLine(ex);
+            return false;
+        }
     }
 
     private async Task RenderCoursePreviewAsync(string line, SceneFrameTransfer frames)

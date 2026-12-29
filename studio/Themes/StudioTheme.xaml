@@ -160,7 +160,7 @@
                         <ScrollViewer x:Name="PART_ContentHost" Focusable="False">
                             <ScrollViewer.Template>
                                 <ControlTemplate TargetType="ScrollViewer">
-                                    <Grid Background="{DynamicResource Well}">
+                                    <Grid Background="Transparent">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>

@@ -1487,6 +1487,7 @@ def main():
     parser.add_argument("--overview-map")
     parser.add_argument("--world-poses", action="store_true")
     parser.add_argument("--forward-map")
+    parser.add_argument("--mirror", type=json.loads)
     parser.add_argument("--describe-tello", action="store_true")
     parser.add_argument("--robot-pose", type=float, nargs=4, metavar=("X","Y","Z","HEADING"))
     args = parser.parse_args()
@@ -1751,6 +1752,7 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
             validate_resting_pose(flight.sim)
         udp = automatic[0] if automatic is not None else stack.enter_context(command_socket(0, STATE_PORT))
         sim = flight.sim
+        sim.mirror = getattr(args, "mirror", None)
         sample_path = None
         camera = camera_sensor(sim.model)
         sensors = {sensor.sensor_id: asdict(sensor) for sensor in sim.module_sensors}
@@ -1883,7 +1885,7 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
                     sample = SimpleNamespace(
                         model=model, data=review_data, renderer=renderer, drone_id=sim.drone_id,
                         robot_model_id=sim.robot_model_id, robot_model=sim.robot_model,
-                        forward_camera_id=sim.forward_camera_id, _onboard_scene_option=sim._onboard_scene_option,
+                        forward_camera_id=sim.forward_camera_id, mirror=sim.mirror, _onboard_scene_option=sim._onboard_scene_option,
                         propeller_angles=sim.propeller_angles.copy(), landing_state=sim.landing_state,
                         altitude=sim.altitude, camera_available=sim.camera_available, course=course_sample,
                         range_sample=getattr(sim, "range_sample", None), height_target=sim.height_target,
@@ -1970,6 +1972,7 @@ def run(args, stream, mission, *, pending=None):
                      downward_range=args.downward_range, low_level_control=args.low_level_control,
                      robot_model_id=args.robot_model.model_id, controller_interface=args.controller_interface,
                      component_configuration=args.component_configuration)
+    sim.mirror = getattr(args, "mirror", None)
     overview_camera = None
     live_overview = None
     try:

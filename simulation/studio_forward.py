@@ -10,6 +10,7 @@ import mujoco
 import numpy as np
 
 from simulation.engine import create_renderer
+from simulation.model.tello_camera_module import sensor_scene_options
 from simulation.tello_video import FPS, HEIGHT, WIDTH, RENDER_STATE
 
 
@@ -91,11 +92,16 @@ class StudioForward:
     def _render(self, state, timestamp, session):
         if self.renderer is None:
             self.data = mujoco.MjData(self.video.model)
+            self.scene_option = sensor_scene_options()
             self.renderer = create_renderer(self.video.model, width=WIDTH, height=HEIGHT)
         mujoco.mj_setState(self.video.model, self.data, state, RENDER_STATE)
         mujoco.mj_forward(self.video.model, self.data)
-        self.renderer.update_scene(self.data, camera=self.video.camera_id)
-        rgb = self.renderer.render()
+        self.renderer.update_scene(self.data, camera=self.video.camera_id, scene_option=self.scene_option)
+        if getattr(self.video, "mirror", None):
+            from simulation.mirror import render_rgb
+            rgb = render_rgb(self.renderer, self.video.mirror, self.video.model, self.video.camera_id)
+        else:
+            rgb = self.renderer.render()
         if session is not None:
             self.video.offer_rgb(session, rgb)
         if self.mapping[24]:

@@ -326,11 +326,11 @@ public partial class MainWindow : Window
             if (!ReadMission(saved.ResolveMission(path), saved.Execution, inferMode: false,
                     model: registry.Get(saved.RobotModelId)))
                 return;
-            SetProjectTelloConfiguration(saved.TelloComponents);
+            SetProjectTelloConfiguration(saved.TelloComponents, saved.Mirror);
             ApplyScenario(saved.Scenario);
             worldPreset = saved.WorldPreset;
             course = saved.Course ?? [];
-            LabEditor.LoadScene(saved.LaboratoryObjects ?? [],saved.RobotPose);
+            LabEditor.LoadScene(saved.LaboratoryObjects ?? [],saved.RobotPose,saved.Decals,saved.Groups);
             robotConfiguration = saved.Robot is { TotalMassKg: null, Battery: null } ? null : saved.Robot;
             DisplayRobotMass();
             ClearCourseHistory();
@@ -388,7 +388,7 @@ public partial class MainWindow : Window
             if (!ValidateSourceMode(execution) || !SaveSource())
                 return false;
             StudioProject.Save(path, missionFile!, scenario, course, ActiveRobot, robotConfiguration, execution, worldPreset,
-                               telloComponents: telloConfiguration, laboratoryObjects: LabEditor.Objects,robotPose:LabEditor.RobotPose);
+                               telloComponents: telloConfiguration, laboratoryObjects: LabEditor.Objects,robotPose:LabEditor.RobotPose,decals:LabEditor.Decals,mirror:mirror,groups:LabEditor.Groups);
             projectFile = path;
             RememberProjectSettings();
             Title = $"Maneuver Studio – {Path.GetFileName(path)}";
@@ -640,6 +640,16 @@ public partial class MainWindow : Window
         {
             robotConfiguration?.AddWorkerArguments(start, project);
             AddTelloConfigurationArguments(start);
+            if (mirror is { } optic && robotModel?.ModelId == "ryze_tello")
+            {
+                var plane = MirrorGeometry.Mount(optic);
+                static double[] Axis(System.Windows.Media.Media3D.Vector3D v) => [v.X, v.Y, v.Z];
+                start.ArgumentList.Add("--mirror");
+                start.ArgumentList.Add(System.Text.Json.JsonSerializer.Serialize(new {
+                    camera = optic.Camera, center = Axis(plane.Origin), normal = Axis(plane.Up),
+                    width_axis = Axis(plane.Left), width = optic.Width, height = optic.Height
+                }));
+            }
             using var overview = new LiveOverviewFeed(this);
             using var forward = useTelloSdk && UsesWorldScene ? new ForwardFeed(this, start) : null;
             start.Environment.Remove("MANEUVER_STUDIO_CONTROLLER_DISPLAY");

@@ -22,7 +22,7 @@ public partial class LaboratoryView
         foreach (var tag in item.Markers)
         {
             var plane=item.MarkerFrame(tag);
-            double radius=tag.Size*.625;
+            double radius=tag.TotalSize/2;
             Rect area=Rect.Empty;
             foreach (int i in new[]{-1,1})
             foreach (int j in new[]{-1,1})

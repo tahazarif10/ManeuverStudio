@@ -303,6 +303,9 @@ class Simulation:
             camera = self.robot_bindings.camera_ids.get(camera, camera)
         option = self._onboard_scene_option if scene_option is None else scene_option
         self.renderer.update_scene(self.data, camera=camera, scene_option=option)
+        if getattr(self, "mirror", None) and camera == self.forward_camera_id:
+            from simulation.mirror import render_rgb
+            return cv2.cvtColor(render_rgb(self.renderer, self.mirror, self.model, camera), cv2.COLOR_RGB2BGR)
         return cv2.cvtColor(self.renderer.render(), cv2.COLOR_RGB2BGR)
 
     def close(self):

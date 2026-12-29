@@ -48,7 +48,7 @@ internal static class Equipment
         ["sphere"]=[new("diameter","Diameter",.5)]
     };
 
-    public static AssetParameter[] Fields(string id)=>MarkerPatterns.ForAsset(id) is null ? schemas[id] : [];
+    public static AssetParameter[] Fields(string id)=>id!=GateMarker.CardAsset && MarkerPatterns.ForAsset(id) is null ? schemas[id] : [];
     public static string? Validate(LabObject item)
     {
         var fields=Fields(item.AssetId);

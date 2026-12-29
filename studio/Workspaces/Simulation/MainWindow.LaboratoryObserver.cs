@@ -63,6 +63,7 @@ public partial class LaboratoryView
                     ? rendered.Visual.Content : source.MakeModel(item);
                 viewport.Children.Add(new ModelVisual3D { Content = content });
             }
+            if(source.decalVisual.Content is {} decals) viewport.Children.Add(new ModelVisual3D {Content=decals});
             if (source.RobotPose is {} start)
             {
                 transform.Matrix = start.Matrix;

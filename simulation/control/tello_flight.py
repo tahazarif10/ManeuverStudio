@@ -228,7 +228,8 @@ class TelloFlight:
     def land(self):
         if self.airborne and self.landing_state not in ("Descending", "Emergency"):
             self.hold_current_pose()
-            self.goal[2] = self.origin_z - 0.04
+            # Descend toward the scene floor. Valid foot contacts stop descent on higher supports.
+            self.goal[2] = self.sim.data.geom_xpos[self.ground_id, 2] - 0.04
             self.start("Descending", DESCENT_M_S,
                        max(0.0, self.position[2] - self.goal[2]) / DESCENT_M_S + 4.0)
 

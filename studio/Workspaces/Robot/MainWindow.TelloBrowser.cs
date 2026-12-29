@@ -135,6 +135,20 @@ public partial class MainWindow
         var all = new TreeViewItem { Header = CategoryHeader("All components") };
         TelloBrowserCategories.Items.Add(all);
         TreeViewItem selected = all;
+        if (!fromProjects)
+        {
+            var optics = new TreeViewItem { Header = CategoryHeader("Optical Accessories"), IsExpanded = true };
+            var leaf = new TreeViewItem { Header = CategoryHeader("Planar Mirror") };
+            leaf.Selected += (_, args) =>
+            {
+                args.Handled = true;
+                CloseTelloBrowser(leaf, args);
+                MirrorInspector.IsExpanded = true;
+                MirrorInspector.BringIntoView();
+            };
+            optics.Items.Add(leaf);
+            TelloBrowserCategories.Items.Add(optics);
+        }
         foreach (var group in TelloTaxonomy.Categories)
         {
             if (!modules.Any(module => TelloTaxonomy.Matches(group.Id, module.Type))) continue;

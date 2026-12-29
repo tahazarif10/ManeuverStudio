@@ -11,6 +11,13 @@ public partial class LaboratoryView
     private readonly Dictionary<string,Model3DGroup> assetModels=new();
     private readonly ModelVisual3D ghost=new();
     private LabObject? placement;
+    private AssemblyPrefab? placingPrefab;
+    private PrefabCard? waitingForPrefab;
+    private Point? prefabDrop;
+    private Rect3D prefabBounds;
+    private Vector3D prefabTarget;
+    private Model3DGroup? prefabGhost;
+    private LabObject[]? prefabItems;
     private GateMarker? pendingMarker;
     private int replaceMarker=-1;
     private LabObject[]? pending;
@@ -99,12 +106,12 @@ public partial class LaboratoryView
         result.Children.Add(new GeometryModel3D(mesh,ContactMaterials.Value[Math.Min(15,(int)(height*10))]) {Transform=new MatrixTransform3D(frame)});
     }
 
-    private Model3DGroup MakeModel(LabObject item,Color? tint=null)
+    private Model3DGroup MakeModel(LabObject item,Color? tint=null,bool contact=true)
     {
         var result=new Model3DGroup();
         if (!item.StandaloneMarker)
         {
-            if (tint==null) AddContact(result,item);
+            if (tint==null && contact) AddContact(result,item);
             var body=new Model3DGroup {Transform=new MatrixTransform3D(item.Transform)};
             body.Children.Add(GeometryFor(item,tint));
             result.Children.Add(body);
@@ -193,6 +200,7 @@ public partial class LaboratoryView
             old.Visual.Content=MakeModel(item);
             instances[item.Id]=(item,old.Visual);
         }
+        PresentDecals(items);
         RenderRobot();
         DrawTools();
     }
@@ -209,7 +217,7 @@ public partial class LaboratoryView
         return (Lens.Position,ray);
     }
 
-    private record Hit(LabObject? Item,Point3D Point,Vector3D Normal,int Part);
+    private record Hit(LabObject? Item,Point3D Point,Vector3D Normal,int Part,int Triangle=-1,double A=0,double B=0);
     private Hit? Pick(Point pixel,bool floor=true)
     {
         var (eye,ray)=RayAt(pixel);
@@ -225,8 +233,18 @@ public partial class LaboratoryView
             best=-eye.Z/ray.Z;
             hit=new(null,eye+ray*best,Unit(2),-1);
         }
-        if (floor && placement?.StandaloneMarker==true)
+        if (floor && (placement?.StandaloneMarker==true || pendingMarker!=null || placingDecal!=null))
         {
+            if ((pendingMarker!=null || placingDecal!=null) && ray.Z>1e-8)
+            {
+                double t=(5.39-eye.Z)/ray.Z;
+                var point=eye+ray*t;
+                if (t>=.035 && t<best && Math.Abs(point.X)<=8 && Math.Abs(point.Y)<=8)
+                {
+                    best=t;
+                    hit=new(null,point,-Unit(2),-1);
+                }
+            }
             foreach (var normal in new[] { Unit(0),-Unit(0),Unit(1),-Unit(1) })
             {
                 double approach=Vector3D.DotProduct(ray,normal);
@@ -241,7 +259,7 @@ public partial class LaboratoryView
         }
         foreach (var o in Objects)
         {
-            if (!o.Visible) continue;
+            if (!o.Visible || (pendingMarker!=null || placingDecal!=null) && o.StandaloneMarker) continue;
             if (o.StandaloneMarker)
             {
                 var marker=o.Markers[0];
@@ -252,7 +270,7 @@ public partial class LaboratoryView
                 if (localRay.Z>=-1e-8) continue;
                 double t=-localEye.Z/localRay.Z;
                 var local=localEye+localRay*t;
-                double half=marker.Size*(.5+1d/MarkerPatterns.Definition(marker.Family).Cells)+(marker.Plate?marker.Margin:0);
+                double half=marker.OuterRadius;
                 if (t>=.035 && t<best && Math.Abs(local.X)<=half && Math.Abs(local.Y)<=half)
                 {
                     best=t;
@@ -287,7 +305,7 @@ public partial class LaboratoryView
                     best=t;
                     var normal=Vector3D.CrossProduct(u,v);
                     normal.Normalize();
-                    hit=new(o,eye+ray*t,normal,i);
+                    hit=new(o,eye+ray*t,normal,i,j,a,b);
                 }
             }
         }
@@ -299,7 +317,10 @@ public partial class LaboratoryView
         var hit=Pick(p);
         if (HitRobot(p,hit)) { SelectRobot(); return; }
         robotSelected=false;
-        if (hit?.Item is {} item) Select(item.Id,Extend);
+        if (hit?.Item is {} item)
+        {
+            if (Select(item.Id,Extend,focusOnClick)) focusOnClick=false;
+        }
         else
         {
             selected.Clear();
@@ -328,17 +349,38 @@ public partial class LaboratoryView
             if (source==RobotCard) { StartRobot(source,e); if(placingRobot) Stage.CaptureMouse(); }
             else if (source==Tiles) StartPlacement(source,e);
             else NewMarker(source,e);
-            if (placement!=null || pendingMarker!=null) Stage.CaptureMouse();
+            if (placement!=null || placingPrefab!=null || waitingForPrefab!=null || pendingMarker!=null) Stage.CaptureMouse();
         };
         PreviewMouseLeftButtonUp+=(_,_)=>dragStart=null;
     }
 
     private void StartPlacement(object sender,RoutedEventArgs e)
     {
-        if (Tiles.SelectedItem is not WorldAsset asset) return;
         CancelGesture();
-        RememberSelection();
-        placement=LabObject.Create(asset,new());
+        if (Tiles.SelectedItem is PrefabCard card)
+        {
+            if (selectedPrefab==null)
+            {
+                if (sender==Tiles)
+                {
+                    waitingForPrefab=card;
+                    Stage.Focus();
+                    StatusText="Loading prefab…";
+                    card.Load();
+                }
+                return;
+            }
+            placingPrefab=selectedPrefab;
+            prefabBounds=PrefabBounds(placingPrefab);
+            prefabGhost=PrefabModel(placingPrefab);
+            prefabItems=placingPrefab.Instantiate(placingPrefab.Origin,new(),Groups).Items;
+        }
+        else if (Tiles.SelectedItem is WorldAsset asset)
+        {
+            RememberSelection();
+            placement=LabObject.Create(asset,new());
+        }
+        else return;
         Stage.Focus();
         StatusText="Pick a surface · Esc to cancel";
         Stage.Cursor=Cursors.Cross;
@@ -357,15 +399,29 @@ public partial class LaboratoryView
             return;
         }
         if (pendingMarker!=null) { PreviewMarker(hit); return; }
-        if (placement==null) return;
+        if (placement==null && placingPrefab==null) return;
         var p=hit.Point;
         var normal=hit.Item?.Frame.Transform(hit.Normal)??hit.Normal;
-        var b=new MatrixTransform3D(placement.Transform).TransformBounds(placement.Asset.Bounds);
+        var b=placingPrefab!=null ? prefabBounds : new MatrixTransform3D(placement!.Transform).TransformBounds(placement.Asset.Bounds);
         double extent=.5*(Math.Abs(normal.X)*b.SizeX+Math.Abs(normal.Y)*b.SizeY+Math.Abs(normal.Z)*b.SizeZ);
         var target=new Vector3D(Quantize(p.X,Step),Quantize(p.Y,Step),p.Z+b.SizeZ/2);
         target+=normal*(extent-Vector3D.DotProduct(target-(Vector3D)p,normal));
         target.Z-=b.SizeZ/2;
         if (Math.Abs(target.Z)<1e-8) target.Z=0;
+        if (placingPrefab!=null)
+        {
+            var delta=target-Foot(b);
+            prefabTarget=placingPrefab.Origin+delta;
+            pending=[..Objects,..prefabItems!.Select(o=>o with {Position=o.Position+delta})];
+            var problem=Check(pending);
+            valid=problem==null;
+            ghost.Content=prefabGhost;
+            ghost.Transform=new TranslateTransform3D(delta);
+            if (!Scene.Children.Contains(ghost)) Scene.Children.Add(ghost);
+            StatusText=problem??$"{placingPrefab.Name} · {target.X:F2}, {target.Y:F2}, {target.Z:F2} m";
+            return;
+        }
+        if (placement==null) return;
         var item=placement with {Position=target};
         if (placement.StandaloneMarker)
         {
@@ -391,14 +447,20 @@ public partial class LaboratoryView
     {
         UpdatePlacement(p);
         if (!valid || pending==null) return;
+        if (placingPrefab is {} prefab)
+        {
+            CancelGesture();
+            InsertPrefab(prefab,prefabTarget,new());
+            return;
+        }
         var items=pending;
         bool marker=pendingMarker!=null;
-        int markerIndex=replaceMarker;
+        int markerIndex=destinationIndex;
         CancelGesture();
         if (marker)
         {
-            markerSelection=markerIndex<0 ? Active!.Markers.Length : markerIndex;
-            Commit(items,[..selected],"Marker mounted");
+            markerSelection=markerIndex;
+            Commit(items,[markerDestination],"Marker mounted");
             Markers.IsExpanded=true;
         }
         else
@@ -420,9 +482,17 @@ public partial class LaboratoryView
         bool reset=pending!=null || handle!=null || placingRobot || robotAxis>=0;
         CancelRobotGesture();
         placement=null;
+        placingPrefab=null;
+        waitingForPrefab=null;
+        prefabDrop=null;
+        prefabGhost=null;
+        prefabItems=null;
+        ghost.Transform=Transform3D.Identity;
         pendingMarker=null;
+        if(placingDecal!=null){placingDecal=null;ShowDecal();}
         markerDragStart=null;
         pending=null;
+        pendingGroups=null;
         handle=null;
         dragStart=null;
         Scene.Children.Remove(ghost);
@@ -436,8 +506,9 @@ public partial class LaboratoryView
     {
         if (e.ChangedButton!=MouseButton.Left) return false;
         var pt=e.GetPosition(Stage);
+        if (placingDecal!=null) { Stage.CaptureMouse(); return true; }
         if (RobotDown(pt)) return true;
-        if (placement!=null || pendingMarker!=null)
+        if (placement!=null || placingPrefab!=null || pendingMarker!=null)
         {
             Stage.CaptureMouse();
             return true;
@@ -465,7 +536,7 @@ public partial class LaboratoryView
         }
         if (RobotMove(e.GetPosition(Stage))) return true;
         if (handle!=null) { DragHandle(e.GetPosition(Stage)); return true; }
-        if (placement==null && pendingMarker==null) return false;
+        if (placement==null && placingPrefab==null && pendingMarker==null) return false;
         UpdatePlacement(e.GetPosition(Stage));
         return true;
     }
@@ -473,6 +544,15 @@ public partial class LaboratoryView
     private bool FinishPointer(MouseButtonEventArgs e)
     {
         if (e.ChangedButton!=MouseButton.Left) return false;
+        if (waitingForPrefab!=null)
+        {
+            Stage.ReleaseMouseCapture();
+            var point=e.GetPosition(Stage);
+            if (new Rect(Stage.RenderSize).Contains(point)) prefabDrop=point;
+            else CancelGesture();
+            return true;
+        }
+        if (placingDecal!=null) { Stage.ReleaseMouseCapture(); PlaceDecal(e.GetPosition(Stage)); return true; }
         if (RobotUp(e.GetPosition(Stage))) return true;
         if (markerDragStart!=null)
         {
@@ -484,14 +564,16 @@ public partial class LaboratoryView
         {
             var before=selected.ToArray();
             var result=pending;
+            var movedGroups=pendingGroups;
+            pendingGroups=null;
             handle=null;
             pending=null;
             Stage.ReleaseMouseCapture();
-            if (result!=null && Commit(result,before,"Transform applied") && Snap.IsChecked==true)
+            if (result!=null && Commit(result,before,"Transform applied",movedGroups:movedGroups) && Snap.IsChecked==true)
                 StudioMotion.Reveal(Overlay,140,.67);
             return true;
         }
-        if (placement==null && pendingMarker==null) return false;
+        if (placement==null && placingPrefab==null && pendingMarker==null) return false;
         Stage.ReleaseMouseCapture();
         if (new Rect(Stage.RenderSize).Contains(e.GetPosition(Stage))) ConfirmPlacement(e.GetPosition(Stage));
         else CancelGesture();

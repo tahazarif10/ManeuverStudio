@@ -207,7 +207,7 @@ public partial class LaboratoryView
         if(value!=null && ValidateRobot(value,Objects) is {} problem){StatusText=problem;return;}
         undo.Push(Capture()); redo.Clear();
         CancelRobotGesture();
-        Restore(new(Objects,[],value,value!=null),message);
+        Restore(new(Objects,[],value,value!=null,Decals,Groups,editingGroup),message);
         if(value!=null) FocusRobot();
     }
 

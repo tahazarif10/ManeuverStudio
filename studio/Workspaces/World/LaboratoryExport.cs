@@ -93,11 +93,20 @@ internal static class LaboratoryExport
             up=Direction(m.Transform(new Vector3D(0,0,height/2))) };
     }
 
-    public static string Write(LabObject[] objects)
+    public static string Write(LabObject[] objects, WorldDecal[]? decals=null)
+        =>WriteSnapshot(Materials.Value,objects,decals??[]);
+
+    internal static string WriteSnapshot(string directory,LabObject[] objects, WorldDecal[] decals)
     {
-        var directory=Materials.Value;
+        var layers=DecalLayers.ForExport(decals,objects);
+        foreach(var pair in layers.DistinctBy(p=>p.Decal.Hash)) pair.Decal.Image!.StoreRenderTexture(Path.Combine(directory,"decals"));
+        var planes=layers.Select(pair=>{
+            var (d,m)=pair;
+            return (object)new {id=d.Id,parts=Array.Empty<object>(),decal=new {hash=d.Hash,alpha=d.Image!.HasAlpha,center=Coordinates(m.Transform(new Point3D())),
+                x=Direction(m.Transform(new Vector3D(1,0,0))),y=Direction(m.Transform(new Vector3D(0,1,0))),width=d.Width,height=d.Height}};
+        });
         var bytes=JsonSerializer.SerializeToUtf8Bytes(objects.Where(o=>o.Visible).Select(o=>
-            new {id=o.Id,opening=Opening(o),parts=LabGeometry.Parts(o).SelectMany(Shapes)}));
+            (object)new {id=o.Id,opening=Opening(o),parts=LabGeometry.Parts(o).SelectMany(Shapes)}).Concat(planes));
         var file=Path.Combine(directory,Convert.ToHexString(SHA256.HashData(bytes))+".json");
         if (File.Exists(file)) return file;
         string temp=file+Guid.NewGuid().ToString("N")+".tmp";

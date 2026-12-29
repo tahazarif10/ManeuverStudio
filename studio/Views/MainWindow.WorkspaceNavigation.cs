@@ -69,10 +69,11 @@ public partial class MainWindow
             {
                 // The Tello Configurator and World load different preview scenes.
                 bool changesTelloScene = target != activeWorkspace && robotModel?.ModelId == "ryze_tello";
-                if (!(changesTelloScene ? await FinishEditing() : await CanLeaveEditorAsync())) return;
+                if (!(changesTelloScene ? await FinishEditing(target == Workspace.World) : await CanLeaveEditorAsync())) return;
                 SetWorkspace(target);
                 if (LaboratoryActive) return;
-                SelectWorkspaceInspector();
+                // Starting a preview already selects and populates the Inspector before layout.
+                if (coursePreview is not null || target != Workspace.Robot) SelectWorkspaceInspector();
                 if (coursePreview is null)
                     ToggleCoursePreview(this, new RoutedEventArgs());
             }
@@ -136,11 +137,11 @@ public partial class MainWindow
             ToggleCoursePreview(sender, e);
     }
 
-    private async Task<bool> FinishEditing()
+    private async Task<bool> FinishEditing(bool enteringWorld = false)
     {
         if (!await CanLeaveEditorAsync()) return false;
         if (editorClosed is not { } finished) return true;
-        CloseCourseEditor();
+        CloseCourseEditor(enteringWorld);
         await finished.Task;
         return true;
     }
@@ -190,6 +191,7 @@ public partial class MainWindow
         if (target is Workspace.World or Workspace.Robot && !EditWorkspace)
             returnFromScene = previous;
         activeWorkspace = target;
+        bool robot = target == Workspace.Robot;
         bool coding = target == Workspace.Programming;
         bool flight = target == Workspace.Simulation;
         FlightShell.Visibility = FlightActions.Visibility = FlightFooter.Visibility = flight ? Visibility.Visible : Visibility.Collapsed;
@@ -197,16 +199,16 @@ public partial class MainWindow
         RailFlight.Background = flight ? new SolidColorBrush(Color.FromRgb(20,63,59)) : Brushes.Transparent;
         RailFlight.Foreground = flight ? Brushes.Aquamarine : Brushes.AliceBlue;
         RailFlight.BorderBrush = flight ? Brushes.Aquamarine : Brushes.Transparent;
-        Laboratory.Visibility = LaboratoryActive || coding || flight ? Visibility.Visible : Visibility.Collapsed;
-        LabEditor.Visibility = coding || flight ? Visibility.Collapsed : Visibility.Visible;
-        CodeUndo.Visibility = CodeRedo.Visibility = CodeFooter.Visibility = CodeLayouts.Visibility = CodeRun.Visibility = coding ? Visibility.Visible : Visibility.Collapsed;
-        LabFooter.Visibility = LabContinue.Visibility = LabUndo.Visibility = LabRedo.Visibility = coding || flight ? Visibility.Collapsed : Visibility.Visible;
+        if (robot != (previous == Workspace.Robot)) DisplayRobotShell(robot);
+        Laboratory.Visibility = LaboratoryActive || coding || flight || robot ? Visibility.Visible : Visibility.Collapsed;
+        LabEditor.Visibility = coding || flight || robot ? Visibility.Collapsed : Visibility.Visible;
+        CodeUndo.Visibility = CodeRedo.Visibility = CodeFooter.Visibility = CodeLayouts.Visibility = coding ? Visibility.Visible : Visibility.Collapsed;
+        CodeRun.Visibility = coding || robot ? Visibility.Visible : Visibility.Collapsed;
+        LabFooter.Visibility = LabContinue.Visibility = LabUndo.Visibility = LabRedo.Visibility = coding || flight || robot ? Visibility.Collapsed : Visibility.Visible;
         RailCode.Background = coding ? new SolidColorBrush(Color.FromRgb(22,51,95)) : Brushes.Transparent;
-        RailWorld.Foreground = coding || flight ? Brushes.AliceBlue : (Brush)new BrushConverter().ConvertFromString("#56ECC5")!;
-        RailWorld.Background = coding || flight ? Brushes.Transparent : (Brush)new BrushConverter().ConvertFromString("#193D39")!;
-        RailWorld.BorderBrush = coding || flight ? Brushes.Transparent : Brushes.Aquamarine;
+        SelectEditorRail(RailWorld, !coding && !flight && !robot);
         RailCode.BorderBrush = coding ? Brushes.CornflowerBlue : Brushes.Transparent;
-        ShellDestination.Text = flight ? " / Simulation" : coding ? " / Programming" : " / World";
+        ShellDestination.Text = flight ? " / Simulation" : coding ? " / Programming" : robot ? " / Robot" : " / World";
         if (LaboratoryActive && project!=null)
             _ = LabEditor.ConfigureRobot(project,telloConfiguration??StudioTelloConfiguration.Stock());
         if (LaboratoryActive) StopIdleViewport();
@@ -237,7 +239,9 @@ public partial class MainWindow
         PlaceWorkspaceNav(previous != target);
         if (previous != target)
         {
-            StageWorkspaceControls(target);
+            if (previous is (Workspace.Robot or Workspace.World) && EditWorkspace)
+                ++workspaceMotionVersion;
+            else StageWorkspaceControls(target);
             if (leavingLaboratory && !EditWorkspace) RefreshIdleViewport();
             else if (worker is null && idleViewport is not null &&
                 (previous == Workspace.Simulation || target == Workspace.Simulation))
@@ -247,10 +251,56 @@ public partial class MainWindow
 
     private void LabHistory(object sender, RoutedEventArgs e) => LabEditor.History(sender==LabRedo);
 
+    private static readonly Brush EditorInk = new SolidColorBrush(Color.FromRgb(86,236,197));
+    private static readonly Brush EditorFill = new SolidColorBrush(Color.FromRgb(25,61,57));
+
+    private static void SelectEditorRail(Button button, bool selected)
+    {
+        button.Foreground = selected ? EditorInk : Brushes.AliceBlue;
+        button.Background = selected ? EditorFill : Brushes.Transparent;
+        button.BorderBrush = selected ? Brushes.Aquamarine : Brushes.Transparent;
+    }
+
+    private void DisplayRobotShell(bool show)
+    {
+        if (show)
+        {
+            SelectEditorRail(RailRobot, true);
+            RailRobot.BorderThickness = new Thickness(1);
+        }
+        else
+        {
+            RailRobot.ClearValue(Control.ForegroundProperty);
+            RailRobot.ClearValue(Control.BackgroundProperty);
+            RailRobot.ClearValue(Control.BorderBrushProperty);
+            RailRobot.ClearValue(Control.BorderThicknessProperty);
+        }
+        RailWorld.BorderThickness = new Thickness(show ? 0 : 1);
+        HeaderHistory.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        StandardHeader.Visibility = StandardToolbar.Visibility = StandardStatus.Visibility =
+            show ? Visibility.Collapsed : Visibility.Visible;
+        RobotMenuHost.Visibility = RobotStatus.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Panel from = show ? StandardHeader : RobotMenuHost;
+        Panel to = show ? RobotMenuHost : StandardHeader;
+        from.Children.Remove(ProjectMenu);
+        to.Children.Add(ProjectMenu);
+        // Keep the viewport tree mounted and align its unscaled content with the shared shell.
+        Panel.SetZIndex(WorkspaceBody, show ? 7 : 0);
+        TelloBrowser.Margin = WorkspaceBody.Margin = show ? RobotBodyInsets() : default;
+    }
+
+    private Thickness RobotBodyInsets() => new(Laboratory.ColumnDefinitions[0].Width.Value * LabScale.ScaleX,
+        Laboratory.RowDefinitions[0].Height.Value * LabScale.ScaleY, 0,
+        Laboratory.RowDefinitions[2].Height.Value * LabScale.ScaleY);
+
     private void LaboratorySizeChanged(object sender, SizeChangedEventArgs e)
     {
-        double scale = Math.Clamp(Math.Min(ActualWidth / 1370, ActualHeight / 760), .76, 1.18);
+        // The untransformed client grid reports available DIPs, excluding window chrome.
+        var client = e.NewSize;
+        if (client.Width <= 0 || client.Height <= 0) return;
+        double scale = Math.Clamp(Math.Min(client.Width / 1370, client.Height / 760), .76, 1.18);
         LabScale.ScaleX = LabScale.ScaleY = scale;
+        if (activeWorkspace == Workspace.Robot) TelloBrowser.Margin = WorkspaceBody.Margin = RobotBodyInsets();
     }
 
     private void UpdateWorkspaceState()
@@ -267,7 +317,7 @@ public partial class MainWindow
         WorkspaceState.Text = $"{name}{(modified ? " *" : "")}  ·  {activity}";
         AutomationProperties.SetName(WorkspaceState, $"{name}, {activity}{(modified ? ", unsaved changes" : "")}");
         WorkspaceState.ToolTip = Status.Text;
-        if (LaboratoryActive || activeWorkspace is Workspace.Programming or Workspace.Simulation) LabProject.Text = name + (modified ? " *" : "");
+        if (LaboratoryActive || activeWorkspace is Workspace.Robot or Workspace.Programming or Workspace.Simulation) LabProject.Text = name + (modified ? " *" : "");
         bool projects = activeWorkspace == Workspace.Projects;
         bool programming = activeWorkspace == Workspace.Programming;
         RunButton.ToolTip = flightBusy ? "Show active simulation or build" : "Run the current project";

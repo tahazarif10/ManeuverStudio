@@ -137,7 +137,7 @@ public partial class MainWindow
         if (worldPreset == StudioProject.LaboratoryWorld)
         {
             start.ArgumentList.Add("--laboratory-file");
-            start.ArgumentList.Add(LaboratoryExport.Write(LabEditor.Objects));
+            start.ArgumentList.Add(LaboratoryExport.Write(LabEditor.Objects,LabEditor.Decals));
         }
     }
 

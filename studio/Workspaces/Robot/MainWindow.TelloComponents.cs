@@ -75,8 +75,12 @@ public partial class MainWindow
                                         StudioProject.JsonOptions);
     }
 
-    private void SetProjectTelloConfiguration(StudioTelloConfiguration? configuration)
+    private void SetProjectTelloConfiguration(StudioTelloConfiguration? configuration, PlanarMirror? accessory=null)
     {
+        mirror = accessory;
+        mirrorUndo.Clear();
+        mirrorRedo.Clear();
+        MirrorInspector.IsExpanded = false;
         telloConfiguration = configuration;
         telloConfigurationFile = null;
         telloModeDrafts.Clear();
@@ -129,6 +133,7 @@ public partial class MainWindow
         componentPreview = data.Deserialize<ComponentPreview>(StudioProject.JsonOptions)
             ?? throw new InvalidDataException("No Tello component preview was returned.");
         telloConfiguration = componentPreview.Configuration;
+        if (MirrorInspector.IsExpanded) EditMirror();
         telloModeDrafts[telloConfiguration.Mode] = telloConfiguration;
         if (reply)
         {

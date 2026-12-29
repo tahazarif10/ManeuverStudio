@@ -13,6 +13,7 @@ namespace ManeuverStudio;
 public partial class LaboratoryView
 {
     internal LabObject[] Objects { get; private set; }=[];
+    internal LabGroup[] Groups { get; private set; }=[];
     internal string SceneKey { get; private set; }="";
     internal event Action? SceneChanged;
     public static readonly DependencyProperty CanUndoProperty=DependencyProperty.Register(nameof(CanUndo),typeof(bool),typeof(LaboratoryView));
@@ -21,7 +22,7 @@ public partial class LaboratoryView
     public bool CanUndo => undo.Count>0;
     public bool CanRedo => redo.Count>0;
     public string SceneCount => (Objects.Length+(RobotPose==null ? 0 : 1)) switch {1=>"1 object",var count=>$"{count} objects"};
-    private sealed record Snapshot(LabObject[] Items,Guid[] Selection,WorldRobotPose? Pose,bool RobotSelected);
+    private sealed record Snapshot(LabObject[] Items,Guid[] Selection,WorldRobotPose? Pose,bool RobotSelected,WorldDecal[] Decals,LabGroup[] Groups,Guid? EditingGroup);
     private readonly Stack<Snapshot> undo=new(), redo=new();
     private readonly List<Guid> selected=[];
     private readonly Dictionary<Guid,(LabObject Item,ModelVisual3D Visual)> instances=[];
@@ -91,13 +92,17 @@ public partial class LaboratoryView
         UpdateTool();
     }
 
-    internal void LoadScene(LabObject[] items,WorldRobotPose? pose=null)
+    internal void LoadScene(LabObject[] items,WorldRobotPose? pose=null,WorldDecal[]? decals=null,LabGroup[]? groups=null)
     {
         CancelGesture();
         undo.Clear();
         redo.Clear();
         selected.Clear();
         Objects=items;
+        Groups=groups??[];
+        editingGroup=null;
+        RefreshGroupLocks();
+        Decals=decals??[];
         RobotPose=pose;
         robotSelected=false;
         RefreshState();
@@ -106,13 +111,14 @@ public partial class LaboratoryView
 
     private void RefreshState()
     {
-        SceneKey=(Objects.Length==0 ? "" : JsonSerializer.Serialize(Objects))+JsonSerializer.Serialize(RobotPose);
+        SceneKey=(Objects.Length==0 ? "" : JsonSerializer.Serialize(Objects))+JsonSerializer.Serialize(RobotPose)+(Decals.Length==0?"":JsonSerializer.Serialize(Decals));
+        if (Groups.Length>0) SceneKey+=JsonSerializer.Serialize(Groups);
         SetValue(SceneCountProperty,SceneCount);
         SetValue(CanUndoProperty,CanUndo);
         SetValue(CanRedoProperty,CanRedo);
     }
 
-    private Snapshot Capture() => new(Objects,[..selected],RobotPose,robotSelected);
+    private Snapshot Capture() => new(Objects,[..selected],RobotPose,robotSelected,Decals,Groups,editingGroup);
     internal void History(bool forward)
     {
         CancelGesture();
@@ -124,10 +130,25 @@ public partial class LaboratoryView
     private void Restore(Snapshot snapshot,string message)
     {
         Objects=snapshot.Items;
+        Groups=snapshot.Groups;
+        editingGroup=snapshot.EditingGroup;
+        RefreshGroupLocks();
+        Decals=snapshot.Decals;
         RobotPose=snapshot.Pose;
         robotSelected=snapshot.RobotSelected;
         selected.Clear();
         selected.AddRange(snapshot.Selection);
+        if (editingGroup is Guid scope && !Groups.Any(g=>g.Id==scope)) editingGroup=null;
+        if (Groups.Length>0)
+        {
+            var level=new GroupLevel(Groups,editingGroup);
+            if (editingGroup!=null && (!Objects.Any(o=>level.Contains(o.Id)) || selected.Any(id=>!level.Contains(id))))
+            {
+                editingGroup=null;
+                level=new GroupLevel(Groups,null);
+            }
+            if (selected.Count==1 && level.Child(selected[0])!=null) level.Toggle(selected,selected[0],false);
+        }
         StatusText=message;
         RefreshState();
         RenderScene();
@@ -143,7 +164,7 @@ public partial class LaboratoryView
         foreach (var item in next)
         {
             if (Objects.Contains(item)) continue;
-            var problem=LabGeometry.Validate(item);
+            var problem=LabGeometry.Validate(item,checkAutoFootprint:true);
             if (problem!=null) return problem;
             changed.Add(item.Id);
         }
@@ -152,10 +173,22 @@ public partial class LaboratoryView
         return ValidateRobot(RobotPose,next);
     }
 
-    private bool Commit(LabObject[] items,Guid[] selection,string message)
+    private bool Commit(LabObject[] items,Guid[] selection,string message,WorldDecal[]? decals=null,LabGroup[]? movedGroups=null)
     {
-        if (Objects.SequenceEqual(items)) { RenderScene(); RefreshInspector(); return false; }
+        decals??=Decals.Where(d=>d.Host==null || Array.Exists(items,o=>o.Id==d.Host)).ToArray();
+        bool Protected(WorldDecal d)=>d.Host is Guid id && groupLocked.Contains(id);
+        if (groupLocked.Count>0 && (!Objects.Where(o=>groupLocked.Contains(o.Id)).SequenceEqual(items.Where(o=>groupLocked.Contains(o.Id))) ||
+            !Decals.Where(Protected).SequenceEqual(decals.Where(Protected))))
+        {
+            StatusText="Unlock the parent group first.";
+            RenderScene();
+            RefreshInspector();
+            return false;
+        }
+        if (Objects.SequenceEqual(items) && Decals.SequenceEqual(decals) && (movedGroups==null || Groups.SequenceEqual(movedGroups))) { RenderScene(); RefreshInspector(); return false; }
         var error=Check(items);
+        if(error==null && decals.Any(d=>!d.Valid(Array.Find(items,o=>o.Id==d.Host))))
+            error="A decal no longer fits its surface. Resize, move or detach it first.";
         if (error!=null)
         {
             StatusText=error;
@@ -165,7 +198,8 @@ public partial class LaboratoryView
         }
         undo.Push(Capture());
         redo.Clear();
-        Restore(new(items,selection,RobotPose,false),message);
+        var groups=movedGroups ?? (items.Length<Objects.Length ? LabGroup.RetainObjects(Groups,items) : Groups);
+        Restore(new(items,selection,RobotPose,false,decals,groups,editingGroup),message);
         return true;
     }
 
@@ -191,12 +225,25 @@ public partial class LaboratoryView
         DrawTools();
     }
 
-    private void Select(Guid id,bool extend=false)
+    private bool Select(Guid id,bool extend=false,bool enter=false)
     {
         CancelGesture();
         robotSelected=false;
-        if (!extend) selected.Clear();
-        if (!selected.Remove(id)) selected.Add(id);
+        var level=new GroupLevel(Groups,editingGroup);
+        if (!level.Contains(id))
+        {
+            if (extend) return false;
+            editingGroup=null;
+            level=new GroupLevel(Groups,null);
+        }
+        bool entered=false;
+        if (enter && level.Child(id) is Guid child)
+        {
+            editingGroup=child;
+            level=new GroupLevel(Groups,child);
+            entered=true;
+        }
+        level.Toggle(selected,id,extend && !entered);
         if (Active is {} active && Tiles.Items.Contains(active.Asset))
         {
             refreshing=true;
@@ -210,6 +257,7 @@ public partial class LaboratoryView
         StatusText="Ready";
         StudioMotion.Reveal(EditPanel,200);
         RevealTools();
+        return entered;
     }
 
     private void RefreshInspector()
@@ -224,6 +272,8 @@ public partial class LaboratoryView
         bool entering=EditPanel.Visibility!=Visibility.Visible;
         var item=Active;
         bool active=item!=null;
+        RefreshPivot();
+        RefreshDecals();
         RefreshRobotInspector();
         EditPanel.Visibility=active ? Visibility.Visible : Visibility.Collapsed;
         Detail.Visibility=!active && !robotSelected && Tiles.SelectedItem!=null ? Visibility.Visible : Visibility.Collapsed;
@@ -236,9 +286,9 @@ public partial class LaboratoryView
             if (entering) InspectorScroll.ScrollToTop();
             if (entering) StudioMotion.Reveal(EditPanel,200);
             ObjectName.Text=item.Name;
-            ObjectName.IsReadOnly=item.Locked;
+            ObjectName.IsReadOnly=IsLocked(item);
             ObjectCategory.Text=selected.Count>1 ? $"{selected.Count} selected" : item.Asset.Category;
-            Editable.IsEnabled=!Objects.Any(o=>selected.Contains(o.Id) && o.Locked);
+            Editable.IsEnabled=groupMotion?.Editable ?? !Objects.Any(o=>selected.Contains(o.Id) && IsLocked(o));
             UpdateValues(item);
             GeometryFields(item);
             UpdateColors(item);
@@ -280,10 +330,10 @@ public partial class LaboratoryView
                 row.Children.Add(button);
                 return button;
             }
-            var locked=ButtonFor(item.Locked ? "Unlock":"Lock",item.Locked ?
+            var locked=ButtonFor(IsLocked(item) ? "Unlock":"Lock",IsLocked(item) ?
                 "M4,10 H20 V22 H4 Z M7,10 V6 A5,5 0 0 1 17,6 V10 M12,14 V18" :
                 "M4,10 H20 V22 H4 Z M7,10 V6 A5,5 0 0 1 17,6 M12,14 V18");
-            locked.Click+=(_,_)=>Commit(Replace(item with {Locked=!item.Locked}),[..selected],"Lock changed");
+            locked.Click+=(_,_)=>ToggleLocks([item.Id]);
             var eye=ButtonFor(item.Visible ? "Hide":"Show","M1,12 Q12,-4 23,12 Q12,28 1,12 Z M15,12 A3,3 0 1 1 14.99,12"+(item.Visible ? "" : " M2,2 L22,22"));
             eye.Click+=(_,_)=>Commit(Replace(item with {Visible=!item.Visible}),[..selected],"Visibility changed");
             var symbol=new System.Windows.Shapes.Path { Style=(Style)FindResource("StudioLineIcon"),
@@ -297,7 +347,11 @@ public partial class LaboratoryView
                 Select(item.Id,Extend);
                 if (editingDimensions && item.Visible && Active==item) FocusObject(item);
             };
-            entry.MouseDoubleClick+=(_,_)=>FocusObject(item);
+            entry.PreviewMouseLeftButtonDown+=(_,e)=>{
+                if (e.ClickCount!=2) return;
+                e.Handled=true;
+                if (!Select(item.Id,enter:true)) FocusObject(item);
+            };
             row.Children.Add(entry);
         }
     }
@@ -306,13 +360,23 @@ public partial class LaboratoryView
 
     private void TransformEdited(object sender,RoutedEventArgs e)
     {
-        if (syncing || Active is not {Locked:false} item) return;
+        if (syncing || Active is not {} item || IsLocked(item)) return;
         var input=(TextBox)sender;
         int i=(int)input.Tag;
         var old=i<3 ? item.Position : i<6 ? item.Rotation : item.Scale;
         if (input.Text==Number(Component(old,i%3))) return;
         if (!ReadNumber(input,out double value)) { StatusText="Enter a finite value."; UpdateValues(item); return; }
         var change=Unit(i%3)*(value-Component(old,i%3));
+        if (groupMotion is {} motion)
+        {
+            if (!motion.Editable || i>=6 || change.LengthSquared==0) { UpdateValues(item); return; }
+            var delta=Matrix3D.Identity;
+            if (i<3) delta.Translate(change);
+            else delta=motion.NumericRotation(item,item.Rotation+change);
+            var moved=motion.Apply(delta);
+            Commit(moved.Items,[..selected],"Transform applied",movedGroups:moved.Groups);
+            return;
+        }
         LabObject ApplyField(LabObject o) => i switch
         {
             <3 => o with {Position=o.Position+change},
@@ -342,7 +406,7 @@ public partial class LaboratoryView
         if (!editingReady || sender is not Expander expander) return;
         if (e.OriginalSource!=expander) return;
         if (expander==TransformSection) GeometrySection.IsExpanded=false;
-        if (expander==Markers && Markers.IsExpanded) PickerPanel.Visibility=Visibility.Collapsed;
+        if (expander==Markers && Markers.IsExpanded && !PaintingCard) PickerPanel.Visibility=Visibility.Collapsed;
         if (expander==GeometrySection)
         {
             TransformSection.IsExpanded=false;
@@ -369,24 +433,39 @@ public partial class LaboratoryView
 
     private void Duplicate(object sender,RoutedEventArgs e)
     {
+        CancelGesture();
+        var level=new GroupLevel(Groups,editingGroup);
+        if (!level.CanEdit(Objects,selected.ToHashSet())) { StatusText="Select unlocked items first."; return; }
         var group=Objects.Where(o=>selected.Contains(o.Id)).ToArray();
-        if (group.Length==0 || group.Any(o=>o.Locked)) return;
         for (int i=1;i<=32;i++)
         foreach (int side in new[]{1,-1})
         {
-            var copies=group.Select(o=>o with {Id=Guid.NewGuid(),Name=o.Name[..Math.Min(57,o.Name.Length)]+" copy",
-                Position=o.Position+new Vector3D(i*.25*side,0,0)}).ToArray();
+            var offset=new Vector3D(i*.25*side,0,0);
+            var copies=group.Select(o=>CopyObject(o,offset)).ToArray();
             LabObject[] next=[..Objects,..copies];
             if (Check(next)!=null) continue;
-            Commit(next,copies.Select(c=>c.Id).ToArray(),"Duplicated");
+            var ids=group.Zip(copies).ToDictionary(pair=>pair.First.Id,pair=>pair.Second.Id);
+            var groups=level.CopyGroups(ids,offset);
+            LabGroup.Require(groups,next,StudioProject.LaboratoryWorld);
+            Commit(next,selected.Select(id=>ids[id]).ToArray(),"Duplicated",[..Decals,..CopyDecals(Decals,ids)],groups);
             return;
         }
         StatusText="No clear space beside selection.";
     }
 
+    internal static LabObject CopyObject(LabObject o,Vector3D offset,bool rename=true) => o with {
+        Id=Guid.NewGuid(),Name=rename ? o.Name[..Math.Min(57,o.Name.Length)]+" copy" : o.Name,
+        Position=o.Position+offset,Colors=new(o.Colors),Markers=[..o.Markers],
+        Parameters=o.Parameters==null?null:new(o.Parameters),Finishes=o.Finishes==null?null:new(o.Finishes)
+    };
+
+    internal static IEnumerable<WorldDecal> CopyDecals(WorldDecal[] decals,Dictionary<Guid,Guid> ids) =>
+        decals.Where(d=>d.Host is Guid id && ids.ContainsKey(id)).Select(d=>d with {Id=Guid.NewGuid(),Host=ids[d.Host!.Value]});
+
     private void Delete(object sender,RoutedEventArgs e)
     {
-        if (Objects.Any(o=>o.Locked && selected.Contains(o.Id))) { StatusText="Unlock selection first."; return; }
+        CancelGesture();
+        if (!new GroupLevel(Groups,editingGroup).CanEdit(Objects,selected.ToHashSet())) { StatusText="Unlock selection first."; return; }
         Commit(Objects.Where(o=>!selected.Contains(o.Id)).ToArray(),[],"Deleted");
     }
 
@@ -423,15 +502,28 @@ public partial class LaboratoryView
 
     private void EditKeys(object sender,KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is TextBox || e.Handled) return;
-        if (Keyboard.Modifiers==ModifierKeys.Control)
+        if (e.Handled) return;
+        bool editingText=Keyboard.FocusedElement is TextBoxBase or PasswordBox;
+        var shortcut=GroupLevel.AssemblyShortcut(e.Key,Keyboard.Modifiers,editingText);
+        if (GroupLevel.UngroupShortcut(e.Key,Keyboard.Modifiers,editingText) is bool ungroup)
+            ChangeGroup(ungroup);
+        else if (editingText) return;
+        else if (shortcut==Key.D) Duplicate(sender,e);
+        else if (shortcut==Key.L) { if (!e.IsRepeat) ToggleLocks(selected); }
+        else if (shortcut==Key.Delete) Delete(sender,e);
+        else if (Keyboard.Modifiers==ModifierKeys.Control)
         {
-            if (e.Key==Key.D) Duplicate(sender,e);
-            else if (e.Key is Key.Z or Key.Y) History(e.Key==Key.Y);
+            if (e.Key is Key.Z or Key.Y) History(e.Key==Key.Y);
             else return;
         }
-        else if (e.Key==Key.Delete) Delete(sender,e);
-        else if (e.Key==Key.Escape) { EndCameraDrag(); CancelGesture(); StatusText="Ready"; }
+        else if (e.Key==Key.Escape)
+        {
+            bool dragging=handle!=null;
+            EndCameraDrag();
+            CancelGesture();
+            if (!dragging) ExitGroup();
+            StatusText="Ready";
+        }
         else if (e.Key==Key.F && Active is {} item) FocusObject(item);
         else if (e.Key is Key.W or Key.E or Key.R or Key.Q)
             SetTool(e.Key switch { Key.W=>LabPan, Key.E=>LabReset,Key.R=>LabFit,_=>LabSelect },e);

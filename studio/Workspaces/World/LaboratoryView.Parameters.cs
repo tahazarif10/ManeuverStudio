@@ -45,6 +45,7 @@ public partial class LaboratoryView
     {
         if (inspected!=item.Id)
         {
+            RestorePicker();
             PickerPanel.Visibility=Visibility.Collapsed;
             MoreRows.Visibility=Visibility.Collapsed;
             MoreGeometry.Content="More";
@@ -198,8 +199,11 @@ public partial class LaboratoryView
             AutomationProperties.SetName(button,title+" color");
             AutomationProperties.SetAutomationId(button,"Swatch"+index);
             button.Click+=(_,_)=>{
+                bool fromCard=PaintingCard;
+                RestorePicker();
                 bool close=PickerPanel.IsVisible && PaintRegion.SelectedIndex==index;
                 PaintRegion.SelectedIndex=index;
+                if (fromCard) { syncing=true; ReadPaint(); syncing=false; }
                 PickerPanel.Visibility=close ? Visibility.Collapsed : Visibility.Visible;
                 if (!close) { StudioMotion.Reveal(PickerPanel,190); PickerPanel.BringIntoView(); }
             };

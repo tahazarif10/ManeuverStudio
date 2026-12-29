@@ -95,6 +95,7 @@ public partial class LaboratoryView
 
     private void ManagePreset(object sender,RoutedEventArgs e)
     {
+        if (Tiles.SelectedItem is PrefabCard) { ManagePrefab(sender,e); return; }
         if (Tiles.SelectedItem is not WorldAsset {Preset:{} item} asset) return;
         bool delete=sender==DeletePreset;
         if (delete && confirmDelete!=item.Id)
