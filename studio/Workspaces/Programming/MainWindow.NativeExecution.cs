@@ -17,27 +17,14 @@ public partial class MainWindow
     private string? selectedCompiler;
     private StudioExecution? savedExecution;
 
-    private StudioExecution? ReadExecution() => ExecutionModeChoice.SelectedItem switch
-    {
-        ComboBoxItem item when item == NativeExecutionOption =>
-            new(StudioExecution.NativeCpp17, NativeCameraCheck.IsChecked == true),
-        ComboBoxItem item when item == TelloSdkExecutionOption =>
-            new(StudioExecution.TelloSdk, TelloVideoCheck.IsChecked == true),
-        ComboBoxItem item when item == PythonScriptOption => new(StudioExecution.PythonScript),
-        _ => null
-    };
+    private StudioExecution? ReadExecution() => ExecutionSelection.Read(ExecutionModeChoice.SelectedIndex,
+        NativeCameraCheck.IsChecked == true, TelloVideoCheck.IsChecked == true);
 
     private void DisplayExecution(StudioExecution? execution)
     {
         NativeCameraCheck.IsChecked = execution?.Mode == StudioExecution.NativeCpp17 && execution.ForwardCamera;
         TelloVideoCheck.IsChecked = execution?.Mode == StudioExecution.TelloSdk && execution.ForwardCamera;
-        ExecutionModeChoice.SelectedIndex = execution?.Mode switch
-        {
-            StudioExecution.NativeCpp17 => 1,
-            StudioExecution.TelloSdk => 2,
-            StudioExecution.PythonScript => 3,
-            _ => 0
-        };
+        ExecutionModeChoice.SelectedIndex = ExecutionSelection.Index(execution);
         UpdateExecutionControls();
     }
 
@@ -49,12 +36,9 @@ public partial class MainWindow
 
     private void UpdateExecutionControls()
     {
-        bool native = ExecutionModeChoice.SelectedItem == NativeExecutionOption;
-        bool sdk = ExecutionModeChoice.SelectedItem == TelloSdkExecutionOption ||
-            (ExecutionModeChoice.SelectedIndex == 0 && robotModel?.ControllerInterfaces.Contains("tello_sdk") == true);
+        var (native, sdk, script, nativeAvailable) = ExecutionSelection.Controls(robotModel, ExecutionModeChoice.SelectedIndex);
         UpdateTelloControls(sdk);
-        UpdateScriptControls(sdk, ExecutionModeChoice.SelectedItem == PythonScriptOption);
-        var nativeAvailable = robotModel?.ControllerInterfaces.Contains("native_sil1") == true;
+        UpdateScriptControls(sdk, script);
         NativeExecutionOption.IsEnabled = nativeAvailable;
         NativeExecutionOption.Visibility = nativeAvailable ? Visibility.Visible : Visibility.Collapsed;
         OpenHoverExampleButton.Visibility = NativeExecutionOption.Visibility;
@@ -127,20 +111,19 @@ public partial class MainWindow
         }
     }
 
-    private bool ValidateSourceMode(StudioExecution? execution)
+    private bool ValidateSourceMode(StudioExecution? execution) => ValidateSourceMode(execution, out _);
+
+    private bool ValidateSourceMode(StudioExecution? execution, out string? controllerId)
     {
-        try { ActiveRobot.RequireExecution(execution); }
+        controllerId = null;
+        try { controllerId = ActiveRobot.RequireExecution(execution); }
         catch (InvalidDataException ex)
         {
             ReportProjectError(ex);
             return false;
         }
-        if (missionFile is not null && (execution?.Mode == StudioExecution.NativeCpp17
-                ? StudioExecution.IsCppSource(missionFile)
-                : Path.GetExtension(missionFile).Equals(".py", StringComparison.OrdinalIgnoreCase)))
-            return true;
-        Status.Text = execution?.Mode == StudioExecution.NativeCpp17
-            ? "Open a C++ controller source." : "Open a Python controller source.";
+        if (ExecutionSelection.SourceError(execution, missionFile) is not { } error) return true;
+        Status.Text = error;
         return false;
     }
 

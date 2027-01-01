@@ -15,11 +15,9 @@ namespace ManeuverStudio;
 public partial class MainWindow
 {
     private CatalogSelection[] telloEntries = [];
-    private SensorMount? telloDraft;
-    private SensorMount? telloDraftOriginal;
-    private string? draftModule;
-    private bool loadingDraft, draftBlocked;
-    private int draftRevision;
+    private SensorMount? telloDraft => telloEditor.Draft;
+    private string? draftModule => telloEditor.Module;
+    private bool loadingDraft;
     private Point? robotPickStart;
 
     private void RebuildTelloCatalog(string? wanted)
@@ -60,8 +58,7 @@ public partial class MainWindow
     private void OpenTelloDraft(string moduleId, SensorMount? original)
     {
         if (componentPreview?.Modules.FirstOrDefault(module => module.Id == moduleId) is not { } module) return;
-        draftModule = moduleId;
-        telloDraftOriginal = original;
+        telloEditor.BeginDraft(moduleId, original);
         loadingDraft = true;
         bool camera = moduleId == SensorMount.CameraId;
         TelloDraftPanel.Visibility = Visibility.Visible;
@@ -158,18 +155,15 @@ public partial class MainWindow
     private async void TelloDraftChanged(object sender, RoutedEventArgs e)
     {
         if (loadingDraft || draftModule is null || TelloDraftPanel.Visibility != Visibility.Visible) return;
-        int revision = ++draftRevision;
+        var previous = telloDraft;
+        int revision = telloEditor.Revise();
         ApplyTelloDraft.IsEnabled = false;
         TelloDraftMass.Text = "";
-        var previous = telloDraft;
-        telloDraft = null;
-        draftBlocked = false;
         TelloDraftDirection.Text = "Sensor direction · —";
         RotateTelloDraftButton.IsEnabled = false;
         string id = TelloDraftId.Text.Trim();
-        if (!SensorMount.IsValidId(id)
-            || componentPreview?.Slots.Any(slot => slot.Id == id) == true
-            || telloEntries.Any(entry => entry.Mount?.SensorId == id && id != telloDraftOriginal?.SensorId))
+        if (!telloEditor.CanUseId(id, componentPreview?.Slots.Select(slot => slot.Id) ?? [],
+                telloEntries.Select(entry => entry.Mount?.SensorId)))
         {
             TelloDraftValidation.Text = "Use a unique ID with lowercase letters, digits or hyphens.";
             RefreshTelloMountOverlay();
@@ -191,9 +185,8 @@ public partial class MainWindow
                 return;
             }
         }
-        telloDraft = new SensorMount(draftModule, values[..3].Select(value => value / 1000).ToArray(),
-            SensorMount.Quaternion(values[3..]), id, (int)TelloDraftRate.SelectedItem);
-        TelloDraftDirection.Text = "Sensor direction · " + TelloDirectionText(TelloAim(telloDraft));
+        var placed = telloEditor.Place(values, id, (int)TelloDraftRate.SelectedItem);
+        TelloDraftDirection.Text = "Sensor direction · " + TelloDirectionText(TelloAim(placed));
         RotateTelloDraftButton.IsEnabled = true;
         TelloDraftValidation.Text = "Checking attachment and interference…";
         TelloDraftMass.Text = "";
@@ -201,7 +194,7 @@ public partial class MainWindow
         StudioMotion.Reveal(TelloMountOverlay, StudioMotion.SelectionMs, .58);
         if (StudioMotion.Enabled && componentPreview is not null && previous is not null
             && ProjectTello(TelloWorldPoint(previous, new Vector3D())) is Point start
-            && ProjectTello(TelloWorldPoint(telloDraft, new Vector3D())) is Point end)
+            && ProjectTello(TelloWorldPoint(placed, new Vector3D())) is Point end)
         {
             var motion = new TranslateTransform(start.X - end.X, start.Y - end.Y);
             TelloMountOverlay.RenderTransform = motion;
@@ -209,7 +202,7 @@ public partial class MainWindow
             StudioMotion.Move(motion, TranslateTransform.YProperty, 0, StudioMotion.PanelMs);
         }
         await Task.Delay(140);
-        if (revision != draftRevision || !TelloCatalogActive || telloDraft is not { } draft) return;
+        if (revision != telloEditor.Revision || !TelloCatalogActive || telloDraft is not { } draft) return;
         SendViewportCommand(new
         {
             command = "component_placement", revision,
@@ -219,13 +212,12 @@ public partial class MainWindow
 
     private void ReadTelloDraftValidation(JsonElement frame)
     {
-        if (!TelloCatalogActive || telloDraft is null || !frame.TryGetProperty("revision", out var revision)
-            || revision.GetInt32() != draftRevision) return;
+        if (!TelloCatalogActive || telloDraft is null || !frame.TryGetProperty("revision", out var revision)) return;
         string? message = frame.TryGetProperty("notice", out var notice) ? notice.GetString() : null;
-        draftBlocked = message is not null;
+        if (!telloEditor.Validate(revision.GetInt32(), message)) return;
         TelloDraftValidation.Text = message ?? "Attached to the modeled airframe. No interference detected.";
-        ApplyTelloDraft.IsEnabled = !draftBlocked && componentRequest is null;
-        TelloDraftMass.Text = !draftBlocked && frame.TryGetProperty("draft_mass_kg", out var mass)
+        ApplyTelloDraft.IsEnabled = !telloEditor.Blocked && componentRequest is null;
+        TelloDraftMass.Text = !telloEditor.Blocked && frame.TryGetProperty("draft_mass_kg", out var mass)
             ? $"With draft · {mass.GetDouble() * 1000:0.##} g\nCoM · " +
               string.Join(", ", frame.GetProperty("draft_center_m").EnumerateArray().Select(value => $"{value.GetDouble() * 1000:0.00}")) + " mm"
             : "";
@@ -235,17 +227,9 @@ public partial class MainWindow
     private void CommitTelloDraft(object sender, RoutedEventArgs e)
     {
         if (!ApplyTelloDraft.IsEnabled || telloDraft is not { } mount
-            || telloConfiguration is not { Mode: "creative" } config || componentRequest is not null) return;
-        var mounts = config.ExperimentalAttachments ?? [];
-        var replacement = JsonSerializer.SerializeToElement(mount, StudioProject.JsonOptions);
-        requestedSensorSelection = SensorSelectionKey(mount.SensorId);
+            || telloConfiguration is not { Mode: "creative" } || componentRequest is not null) return;
         ApplyTelloDraft.IsEnabled = false;
-        SendComponentConfiguration(config with
-        {
-            ExperimentalAttachments = mounts.Any(item => SensorId(item) == mount.SensorId)
-                ? mounts.Select(item => SensorId(item) == mount.SensorId ? replacement : item).ToArray()
-                : [.. mounts, replacement],
-        }, "module", placement: mount);
+        SendComponentConfiguration(telloEditor.Install(mount), "module", placement: mount);
     }
 
     private void CancelTelloDraft(object sender, RoutedEventArgs e)
@@ -258,10 +242,7 @@ public partial class MainWindow
 
     private void ClearTelloDraft()
     {
-        ++draftRevision;
-        draftModule = null;
-        telloDraft = telloDraftOriginal = null;
-        draftBlocked = false;
+        telloEditor.ClearDraft();
         TelloDraftPanel.Visibility = Visibility.Collapsed;
         if (TelloCatalogChoice.SelectedItem is CatalogSelection) TelloInspectorDetail.Visibility = Visibility.Visible;
         TelloMountOverlay.RenderTransform = Transform.Identity;
@@ -392,7 +373,7 @@ public partial class MainWindow
             || placementProjection is not { } camera) return;
 
         var tint = !staging ? Color.FromRgb(164, 118, 255)
-            : draftBlocked ? Color.FromRgb(255, 145, 154) : ApplyTelloDraft.IsEnabled
+            : telloEditor.Blocked ? Color.FromRgb(255, 145, 154) : ApplyTelloDraft.IsEnabled
             ? Color.FromRgb(100, 227, 205) : Color.FromRgb(242, 188, 112);
         var outline = new SolidColorBrush(tint);
         foreach (var anchor in staging ? preview.ExperimentalAnchors : [])

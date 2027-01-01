@@ -1,9 +1,11 @@
 """Stage the tested Windows runtime and create a compressed installer payload."""
 
 import argparse
+import base64
+import subprocess
 import hashlib
 import json
-from importlib.metadata import distribution
+from importlib.metadata import distribution, distributions
 from pathlib import Path, PurePosixPath
 import shutil
 import sys
@@ -16,6 +18,7 @@ RUNTIME_DISTRIBUTIONS = ("numpy", "mujoco", "mujoco-core", "glfw", "PyOpenGL")
 # Keep the supported CLI launchers beside the shipped assets.
 PROJECT_FILES = (
     "main.py", "studio_worker.py", "flight_diagnostics.py",
+    "LICENSE.md", "NOTICE.md", "THIRD_PARTY_NOTICES.md", "docs/tello-sdk-compatibility.md",
     "scene.xml", "worlds/laboratory.xml", "README.md", "robots/registry.json", "robots/quadrotor/robot.json", "robots/tello/robot.json",
     "components/batteries/tattu-taa23003s75x6.json", "examples/native_sil_hover.cpp",
     "components/profiles/ryze-tello-flight-battery.json",
@@ -50,6 +53,27 @@ WPF_PACK = "Microsoft.WindowsDesktop.App.Runtime.win-x64"
 DOTNET_PACK = "Microsoft.NETCore.App.Runtime.win-x64"
 SUPPLEMENTAL_NOTICES = (
     "README.md",
+    "runtime/AvalonEdit-LICENSE.txt",
+    "runtime/FFmpeg-LICENSE.md",
+    "runtime/GCC-exception-3.1.txt",
+    "runtime/GPL-2.0.txt",
+    "runtime/GPL-3.0.txt",
+    "runtime/LGPL-2.1.txt",
+    "runtime/LGPL-3.0.txt",
+    "runtime/SOURCES.txt",
+    "runtime/dav1d-COPYING.txt",
+    "runtime/freetype-FTL.txt",
+    "runtime/fribidi-COPYING.txt",
+    "runtime/harfbuzz-COPYING.txt",
+    "runtime/libunibreak-LICENSE.txt",
+    "runtime/libvmaf-LICENSE.txt",
+    "runtime/libvpl-LICENSE.txt",
+    "runtime/libvpx-LICENSE.txt",
+    "runtime/libwebp-COPYING.txt",
+    "runtime/opus-COPYING.txt",
+    "runtime/x264-COPYING.txt",
+    "runtime/x265-COPYING.txt",
+    "runtime/zlib-LICENSE.txt",
     "dotnet-wpf-10.0.10/THIRD-PARTY-NOTICES.TXT",
     "glfw-2.11.1/glfw-3.4-LICENSE.md",
     "opencv-5.1.0.95/harfbuzz-14.2.1-COPYING.txt",
@@ -152,6 +176,46 @@ def copy_distribution(package, folder):
             shutil.copyfile(source, output)
 
 
+def copy_managed_runtime(stage):
+    # Keep the user interpreter isolated from the worker. Only ship locked distributions.
+    source = ROOT / ".runtime" / "Python313"
+    archive = ROOT / ".runtime" / "downloads" / "python-3.13.17-embed-amd64.zip"
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38":
+        raise ValueError("Unexpected managed CPython archive")
+    target = stage / ".runtime" / "Python313"
+    unpack(archive, target)
+    (target / "python313._pth").write_text("python313.zip\n.\nLib/site-packages\nimport site\n", encoding="ascii")
+    lock = ROOT / "installer" / "managed-python.requirements.txt"
+    site = source / "Lib/site-packages"
+    packages = {d.name.lower().replace("_", "-"): d for d in distributions(path=[str(site)])}
+    for line in lock.read_text(encoding="ascii").splitlines():
+        name, version = line.split()[0].split("==")
+        dist = packages[name]
+        if dist.version != version or not dist.files:
+            raise ValueError(f"Missing or mismatched managed package: {name}")
+        for path in dist.files:
+            if (set(path.parts) & {"bin", "__pycache__"}
+                    or path.name in {"direct_url.json", "uv_cache.json", "uv_build.json"}
+                    or path.name.lower().startswith("opencv_videoio_ffmpeg")):
+                continue
+            src = destination(site, path.as_posix())
+            if path.hash:
+                actual = base64.urlsafe_b64encode(hashlib.sha256(src.read_bytes()).digest()).decode().rstrip("=")
+                if path.hash.mode != "sha256" or actual != path.hash.value:
+                    raise ValueError(f"Managed wheel checksum mismatch: {path}")
+            elif not path.as_posix().endswith(".dist-info/RECORD"):
+                raise ValueError(f"Missing managed wheel checksum: {path}")
+            folders = [target / "Lib/site-packages"]
+            if name == "av":
+                folders.append(target / "simulator-encoder")
+            for folder in folders:
+                output = destination(folder, path.as_posix())
+                output.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, output)
+    subprocess.run([target / "python.exe", "-I", "-B", ROOT / "installer/verify_source_python.py",
+                    "managed", "3.13.17", lock, target / "simulator-encoder"], check=True)
+
+
 def copy_project_files(stage):
     for name in PROJECT_FILES:
         output = stage / name
@@ -180,6 +244,7 @@ def main():
     stage = args.stage.resolve()
     shutil.copytree(args.publish, stage, ignore=shutil.ignore_patterns("*.pdb"))
     copy_project_files(stage)
+    copy_managed_runtime(stage)
 
     runtime = stage / "python"
     unpack(args.embedded, runtime)

@@ -157,7 +157,8 @@ internal sealed class DecalImage
 }
 
 internal sealed record WorldDecal(Guid Id,string Name,string Hash,Guid? Host,PlanarMount? Mount,
-    Vector3D Position,Vector3D Rotation,double Width,double Height,bool LockAspect,double U=0,double V=0,double Angle=0)
+    ProjectVector Position,ProjectVector Rotation,double Width,double Height,bool LockAspect,double U=0,double V=0,double Angle=0)
+    : DecalData(Id,Name,Hash,Host,Mount,Position,Rotation,Width,Height,LockAspect,U,V,Angle)
 {
     [JsonIgnore] internal DecalImage? Image {get;init;}
 
@@ -168,7 +169,7 @@ internal sealed record WorldDecal(Guid Id,string Name,string Hash,Guid? Host,Pla
         m.Rotate(new Quaternion(new(1,0,0),Rotation.X));
         m.Rotate(new Quaternion(new(0,1,0),Rotation.Y));
         m.Rotate(new Quaternion(new(0,0,1),Rotation.Z));
-        m.Translate(Position);
+        m.Translate(Position.ToVector());
         m.TranslatePrepend(new(U,V,0));
         m.RotatePrepend(new Quaternion(new(0,0,1),Angle));
         return m;
@@ -178,7 +179,7 @@ internal sealed record WorldDecal(Guid Id,string Name,string Hash,Guid? Host,Pla
     {
         var m=Frame(host);
         return this with {Host=null,Mount=null,Position=new(m.OffsetX,m.OffsetY,m.OffsetZ),
-            Rotation=LaboratoryView.Euler(m),U=0,V=0,Angle=0};
+            Rotation=m.ToWorldTransform().Euler(),U=0,V=0,Angle=0};
     }
 
     internal bool Valid(LabObject? host)=>Id!=Guid.Empty && !string.IsNullOrWhiteSpace(Name) && Name.Length<=128 &&
@@ -189,7 +190,7 @@ internal sealed record WorldDecal(Guid Id,string Name,string Hash,Guid? Host,Pla
     private bool ValidRoom()
     {
         if(Mount?.Part!=PlanarMount.Room) return false;
-        var n=Mount.Normal;
+        var n=Mount.Normal.ToVector();
         if(n.LengthSquared!=1 || Math.Max(Math.Abs(n.X),Math.Max(Math.Abs(n.Y),Math.Abs(n.Z)))!=1) return false;
         var m=Frame(null);
         double plane=n.Z==1?0:n.Z==-1?-5.39:-8;

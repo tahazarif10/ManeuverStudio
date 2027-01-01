@@ -373,7 +373,7 @@ public partial class LaboratoryView
             placingPrefab=selectedPrefab;
             prefabBounds=PrefabBounds(placingPrefab);
             prefabGhost=PrefabModel(placingPrefab);
-            prefabItems=placingPrefab.Instantiate(placingPrefab.Origin,new(),Groups).Items;
+            prefabItems=placingPrefab.Instantiate(placingPrefab.Origin.ToVector(),new(),Groups).Items;
         }
         else if (Tiles.SelectedItem is WorldAsset asset)
         {
@@ -402,7 +402,7 @@ public partial class LaboratoryView
         if (placement==null && placingPrefab==null) return;
         var p=hit.Point;
         var normal=hit.Item?.Frame.Transform(hit.Normal)??hit.Normal;
-        var b=placingPrefab!=null ? prefabBounds : new MatrixTransform3D(placement!.Transform).TransformBounds(placement.Asset.Bounds);
+        var b=placingPrefab!=null ? prefabBounds : new MatrixTransform3D(placement!.Transform).TransformBounds(placement!.Asset.Bounds);
         double extent=.5*(Math.Abs(normal.X)*b.SizeX+Math.Abs(normal.Y)*b.SizeY+Math.Abs(normal.Z)*b.SizeZ);
         var target=new Vector3D(Quantize(p.X,Step),Quantize(p.Y,Step),p.Z+b.SizeZ/2);
         target+=normal*(extent-Vector3D.DotProduct(target-(Vector3D)p,normal));
@@ -411,8 +411,8 @@ public partial class LaboratoryView
         if (placingPrefab!=null)
         {
             var delta=target-Foot(b);
-            prefabTarget=placingPrefab.Origin+delta;
-            pending=[..Objects,..prefabItems!.Select(o=>o with {Position=o.Position+delta})];
+            prefabTarget=placingPrefab.Origin.ToVector()+delta;
+            pending=[..Objects,..prefabItems!.Select(o=>o with {Position=o.Position+delta.ToProject()})];
             var problem=Check(pending);
             valid=problem==null;
             ghost.Content=prefabGhost;
@@ -422,17 +422,17 @@ public partial class LaboratoryView
             return;
         }
         if (placement==null) return;
-        var item=placement with {Position=target};
+        var item=placement with {Position=target.ToProject()};
         if (placement.StandaloneMarker)
         {
             normal.Normalize();
             item=placement with
             {
-                Position=(Vector3D)p+normal*.0002,
+                Position=((Vector3D)p+normal*.0002).ToProject(),
                 Rotation=new(-Math.Asin(Math.Clamp(normal.Y,-1,1))*180/Math.PI,
                     Math.Atan2(normal.X,normal.Z)*180/Math.PI,0)
             };
-            target=item.Position;
+            target=item.Position.ToVector();
         }
         pending=[..Objects,item];
         var error=Check(pending);

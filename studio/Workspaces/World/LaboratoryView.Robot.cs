@@ -10,10 +10,20 @@ using System.Windows.Media.Media3D;
 
 namespace ManeuverStudio;
 
-internal sealed record WorldRobotPose(double X,double Y,double Z,double Heading)
+internal static class WorldRobotPoseGeometry
 {
-    internal Matrix3D Matrix {
-        get { var m=Matrix3D.Identity; m.Rotate(new Quaternion(new(0,0,1),Heading)); m.Translate(new(X,Y,Z)); return m; }
+    extension(WorldRobotPose pose)
+    {
+        internal Matrix3D Matrix
+        {
+            get
+            {
+                var matrix = Matrix3D.Identity;
+                matrix.Rotate(new Quaternion(new(0,0,1), pose.Heading));
+                matrix.Translate(new(pose.X, pose.Y, pose.Z));
+                return matrix;
+            }
+        }
     }
 }
 

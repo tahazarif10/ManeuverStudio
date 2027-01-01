@@ -1,32 +1,37 @@
-"""Preview the simulated quadcopter's cameras and detect the landing marker."""
+"""Simulation facade and flight preview utilities."""
 
 import argparse
 from contextlib import closing
-from dataclasses import asdict
 from datetime import datetime
 import json
 import math
 from pathlib import Path
 from runpy import run_path
 import time
-import xml.etree.ElementTree as ET
 
 import cv2
 import mujoco
 import numpy as np
 
 from simulation import ASSET_ROOT
+from simulation.physics import MujocoPhysics
+from simulation.runtime import SimulationRuntime
 from simulation.recordings.flight_log import FlightLog, read_frame, read_rows, read_session, restore_state
-from simulation.control.flight_control import DirectRotorControl, QuadrotorControl, RotorControlInput
 from simulation.course_judge import CourseJudge
-from simulation.model.mjcf import load_scene_tree
-from simulation.model.component_mounting import ComponentConfiguration, apply_component_configuration
-from missions.landing import Mission
-from simulation.model.robot_definition import RobotDefinition
+from simulation.model.component_mounting import ComponentConfiguration
 from simulation.model.robot_registry import LEGACY_MODEL_ID, get_robot_model
-from simulation.model.tello_camera_module import sensor_scene_options
-from simulation.model.tello_tof_module import ModuleRangefinder
-from simulation.control.virtual_sensors import DownwardRangefinder, IdealImu, add_downward_rangefinder, add_ideal_imu
+from simulation.robots import RotorSamples, create_robot
+from simulation.robots.base import RobotOptions
+# Keep the definition import used by existing assembly clients.
+from simulation.model.robot_definition import RobotDefinition
+
+
+def __getattr__(name):
+    """Retain historical imports without selecting devices or controllers here."""
+    from simulation.robots import compatibility_exports
+    if name in compatibility_exports:
+        return compatibility_exports[name]
+    raise AttributeError(name)
 
 
 SCENE = ASSET_ROOT / "scene.xml"
@@ -53,10 +58,6 @@ def create_renderer(model, *, width, height):
         ) from error
 
 
-class RotorSamples(list):
-    """Per-step actuator controls for live propeller animation without replay tracing."""
-
-
 class Simulation:
     """Owns the physical model and returns OpenCV-ready BGR frames."""
 
@@ -64,121 +65,45 @@ class Simulation:
                  battery=None, battery_position_m=None, imu_rate_hz=None,
                  downward_range=False, low_level_control=False, robot_model_id=None, controller_interface=None,
                  preview_only=False, render=True, component_configuration=None):
-        if (battery is None) != (battery_position_m is None):
-            raise ValueError("battery and battery mounting position must be supplied together")
-        if battery is not None and total_mass_kg is not None:
-            raise ValueError("total-mass override and battery attachment cannot be combined")
         self.robot_model = get_robot_model(robot_model_id)
-        self.robot_model.require_mass_configuration(battery=battery, total_mass_kg=total_mass_kg)
         self.robot_model_id = self.robot_model.model_id
+        options = RobotOptions(mission=mission, controller_interface=controller_interface,
+                               preview_only=preview_only, low_level_control=low_level_control,
+                               total_mass_kg=total_mass_kg, battery=battery, battery_position_m=battery_position_m,
+                               imu_rate_hz=imu_rate_hz, downward_range=downward_range,
+                               component_configuration=component_configuration)
+        self.robot = create_robot(self.robot_model, options)
         scene = self.robot_model.scene_path if scene is None else Path(scene)
-        definition = RobotDefinition.load(self.robot_model.manifest_path)
-        if definition.robot_id != self.robot_model_id or definition.cameras.keys() != set(self.robot_model.camera_roles):
-            raise ValueError(f"Robot registry and manifest disagree for {self.robot_model_id!r}")
-        sensors = [name for name, enabled in (("imu", imu_rate_hz is not None), ("downward_range", downward_range)) if enabled]
-        interface = None if preview_only else controller_interface or (
-            "python_direct_rotor" if low_level_control else "python_mission")
-        self.robot_model.require(controller=interface, sensors=sensors)
-        if interface is not None and low_level_control != (interface != "python_mission"):
-            raise ValueError(f"{interface} is incompatible with the requested flight control mode")
-        # Older recordings can lack the registered forward camera.
-        legacy_scene = scene_xml is None and scene.resolve() != self.robot_model.scene_path
-        if component_configuration is not None:
-            if self.robot_model_id != "ryze_tello" or component_configuration.robot_id != self.robot_model_id:
-                raise ValueError("component configuration requires the matching Tello robot model")
-            if battery is not None or total_mass_kg is not None:
-                raise ValueError("component configuration cannot be combined with a mass override")
-            component_configuration.validate_mode()
-        has_installations = component_configuration is not None and component_configuration.has_installations
-        if total_mass_kg is not None or battery is not None or imu_rate_hz is not None or downward_range or has_installations:
-            tree = load_scene_tree(Path(scene)) if scene_xml is None else ET.fromstring(scene_xml)
-            if battery is not None:
-                definition.attach_battery(tree, battery, battery_position_m)
-            elif total_mass_kg is not None:
-                definition.apply_total_mass(tree, total_mass_kg)
-            if has_installations:
-                apply_component_configuration(tree, definition, self.robot_model.accessory_components,
-                                              component_configuration)
-            if imu_rate_hz is not None:
-                add_ideal_imu(tree, definition.root_body)
-            if downward_range:
-                add_downward_rangefinder(tree, definition.root_body)
-            scene_xml = ET.tostring(tree, encoding="unicode")
-        self.component_configuration = component_configuration
-        self.scene_xml = scene_xml
-        self.model = (mujoco.MjModel.from_xml_path(str(scene)) if scene_xml is None
-                      else mujoco.MjModel.from_xml_string(scene_xml))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
-        robot = definition.resolve(self.model, allow_missing_forward=legacy_scene and self.robot_model_id == LEGACY_MODEL_ID)
-        self.robot_definition = definition
-        self.robot_bindings = robot
-        if not preview_only and (not robot.rotor_actuator_ids or len(robot.rotor_actuator_ids) != self.model.nu):
-            raise ValueError(f"{self.robot_model_id}: flight requires all actuators to be registered as rotors")
-        if interface in ("native_sil1", "native_sil2") and len(robot.rotor_actuator_ids) != 4:
-            raise ValueError(f"{self.robot_model_id}: native SIL requires four rotor channels")
-        if interface == "python_mission" and len(robot.rotor_actuator_ids) != 4:
-            raise ValueError(f"{self.robot_model_id}: the Python mission controller requires four rotor channels")
-        if interface == "native_sil2" and robot.forward_camera_id < 0:
-            raise ValueError(f"{self.robot_model_id}: SIL2 requires a bound forward camera")
-        self.drone_id = robot.root_body_id
-        self._direct_control = (
-            DirectRotorControl(self.model, robot.rotor_actuator_ids) if low_level_control else None
-        )
-        self.flight_control = (
-            None if low_level_control or preview_only else QuadrotorControl(self.model, self.drone_id, robot.rotor_actuator_ids)
-        )
-        self.downward_camera_id = robot.downward_camera_id
-        self.forward_camera_id = robot.forward_camera_id
-        self.pad_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "landing_pad")
-        self.leg_ids = robot.landing_contact_ids
-        self.mission = Mission() if mission is None else mission
-        self._imu = (IdealImu(self.model, imu_rate_hz, robot_model_id=self.robot_model_id)
-                     if imu_rate_hz is not None else None)
-        has_rangefinder = DownwardRangefinder.installed(self.model)
-        if "downward_range" in self.robot_model.built_in_sensors and not has_rangefinder:
-            raise ValueError(f"{self.robot_model_id} is missing its built-in range sensor")
-        self._rangefinder = (DownwardRangefinder(self.model, robot_model_id=self.robot_model_id)
-                             if has_rangefinder else None)
-        self.imu_sample = None
-        self.range_sample = None
-        self._module_rangefinders = (ModuleRangefinder.all_from_model(self.model)
-                                    if self.robot_model_id == "ryze_tello" else ())
-        self.module_readings = {}
-        self._onboard_scene_option = sensor_scene_options() if self._module_rangefinders else None
-        self.guide_forward = getattr(self.mission, "guide_forward", None)
-        if not preview_only and not low_level_control:
-            role = "forward" if callable(self.guide_forward) else "downward"
-            if role not in robot.camera_ids:
-                raise ValueError(f"This mission needs a scene with a {role} camera.")
+        self.scene_xml = self.robot.assemble(scene, scene_xml)
+        self.physics = MujocoPhysics(scene, self.scene_xml)
+        self.model, self.data = self.physics.model, self.physics.data
+        self.runtime = SimulationRuntime(self)
+        self.robot.bind(self.physics.state)
         self.scenario = None
         self.course = None
         self.renderer = create_renderer(self.model, height=HEIGHT, width=WIDTH) if render else None
 
-    @property
-    def module_sensors(self):
-        return tuple(sensor.info for sensor in self._module_rangefinders)
+    def __getattr__(self, name):
+        # Preserve reads of flight properties and devices on the original Simulation API.
+        if name.startswith("__") or "robot" not in self.__dict__:
+            raise AttributeError(name)
+        return getattr(self.robot, name)
 
     @property
-    def robot_properties(self):
-        """Return engineering properties from the effective compiled model."""
-        return self.robot_bindings.engineering_properties(self.model)
+    def component_configuration(self):
+        return self.robot.component_configuration
+
+    @component_configuration.setter
+    def component_configuration(self, value):
+        self.robot.component_configuration = value
 
     @property
-    def horizontal_velocity_target(self):
-        return np.zeros(2) if self._direct_control is not None else self.mission.horizontal_velocity_target
+    def mission(self):
+        return self.robot.mission
 
-    @property
-    def height_target(self):
-        return 0.0 if self._direct_control is not None else self.mission.height_target
-
-    @property
-    def landing_state(self):
-        return "Low-level control" if self._direct_control is not None else self.mission.landing_state
-
-    @property
-    def altitude(self):
-        return float(self.data.xpos[self.drone_id, 2])
+    @mission.setter
+    def mission(self, value):
+        self.robot.mission = value
 
     @property
     def camera_available(self):
@@ -191,105 +116,14 @@ class Simulation:
         return not outage["start_s"] <= time_s < outage["end_s"]
 
     def advance_physics(self, commands, *, sensor_inputs=None):
-        if isinstance(commands, RotorSamples):
-            commands.append(self.data.ctrl.copy())
-            commands = None
-        if commands is not None:
-            commands.append({
-                "time_s": self.data.time,
-                "rotor_ctrl": self.data.ctrl.tolist(),
-                "body_wrench": self.data.xfrc_applied[self.drone_id].tolist(),
-            })
-            if sensor_inputs is not None:
-                commands[-1]["sensor_inputs"] = asdict(sensor_inputs)
-        time_s = self.data.time
-        mujoco.mj_step(self.model, self.data)
-        if self._direct_control is None:
-            # mj_step evaluates the sensors at the start of the integration step.
-            self._sample_sensors(time_s, notify_mission=True)
-            if (commands is not None and "downward_range" in self.robot_model.built_in_sensors
-                    and self.range_sample is not None):
-                commands[-1]["sensor_inputs"] = {"downward_range": asdict(self.range_sample)}
-        for sensor in self._module_rangefinders:
-            sample = sensor.sample(self.data.sensordata, time_s)
-            if sample is not None:
-                self.module_readings[sample.sensor_id] = sample
-                if commands is not None:
-                    inputs = commands[-1].setdefault("sensor_inputs", {})
-                    inputs.setdefault("module_sensors", []).append(asdict(sample))
-        if self.course is not None:
-            self.course.update(self)
-
-    def _sample_sensors(self, time_s, *, notify_mission=False):
-        imu = self._imu.sample(self.data.sensordata, time_s) if self._imu is not None else None
-        range_sample = (
-            self._rangefinder.sample(self.data.sensordata, time_s) if self._rangefinder is not None else None
-        )
-        if imu is not None:
-            self.imu_sample = imu
-        if range_sample is not None:
-            self.range_sample = range_sample
-        if notify_mission and (imu is not None or range_sample is not None):
-            receive = getattr(self.mission, "on_sensor_sample", None)
-            if callable(receive):
-                for sample in (imu, range_sample):
-                    if sample is not None:
-                        receive(sample)
+        self.runtime.advance_physics(commands, sensor_inputs=sensor_inputs)
 
     def step(self, commands=None):
-        """Apply rotor controls and advance one physics step."""
-        if self._direct_control is not None:
-            time_s = self.data.time
-            if self._imu is not None or self._rangefinder is not None:
-                mujoco.mj_forward(self.model, self.data)
-                self._sample_sensors(time_s)
-            dt = self.model.opt.timestep
-            inputs = RotorControlInput(round(time_s / dt) * dt, self.imu_sample, self.range_sample)
-            self._direct_control.apply(self.data, self.mission, inputs)
-            measured = inputs if self._imu is not None or self._rangefinder is not None else None
-            self.advance_physics(commands, sensor_inputs=measured)
-            return
-        if self.landing_state == "Landed":
-            self.data.ctrl[:] = 0
-            self.advance_physics(commands)
-            return
-        self.mission.advance(self.model.opt.timestep)
-        if getattr(self.mission, "motors_armed", True) is False:
-            self.data.ctrl[:] = 0
-            self.advance_physics(commands)
-            return
-        height_error = self.height_target - self.altitude
-        self.flight_control.apply(self.data, height_error, self.horizontal_velocity_target,
-                                  getattr(self.mission, "heading_target_rad", None))
-        self.advance_physics(commands)
-        if self.mission.touchdown(self.on_pad()):
-            self.data.ctrl[:] = 0
-
-    def on_pad(self):
-        if self.pad_id < 0:
-            return False
-        return any(
-            contact.dist <= 0 and (
-                (contact.geom1 == self.pad_id and contact.geom2 in self.leg_ids)
-                or (contact.geom2 == self.pad_id and contact.geom1 in self.leg_ids)
-            )
-            for contact in self.data.contact
-        )
+        """Run the registered controller and advance one physics step."""
+        self.runtime.step(commands)
 
     def guide(self, offset, forward=None):
-        if self._direct_control is not None:
-            return None
-        if callable(self.guide_forward):
-            if forward is None:
-                forward = self.frame(self.forward_camera_id)
-            fovy = self.model.cam_fovy[self.forward_camera_id]
-            focal_px = forward.shape[0] / (2 * math.tan(math.radians(fovy) / 2))
-            axes = self.data.cam_xmat[self.forward_camera_id].reshape(3, 3)
-            return self.guide_forward(forward, self.altitude, self.data.qvel[:3].copy(),
-                                      self.data.time, axes.copy(), focal_px)
-        camera_axes = self.data.cam_xmat[self.downward_camera_id].reshape(3, 3)
-        self.mission.guide(offset, self.altitude, self.data.qvel[:3].copy(),
-                           self.data.time, camera_axes.copy())
+        return self.robot.guide(offset, forward, self.frame)
 
     def frame(self, camera=None, *, scene_option=None):
         """Render the downward camera by default, or an explicitly selected camera."""
@@ -440,10 +274,7 @@ def run_live(sim, log, deadline, step_limit=None):
 
 
 def apply_recorded_steps(sim, row):
-    for command in row["physics_steps"]:
-        sim.data.ctrl[:] = command["rotor_ctrl"]
-        sim.data.xfrc_applied[sim.drone_id] = command["body_wrench"]
-        mujoco.mj_step(sim.model, sim.data)
+    sim.runtime.replay(row["physics_steps"])
 
 
 def recorded_marker(frame, row):
@@ -742,7 +573,7 @@ def main():
         elif scenario is not None:
             sim.scenario = scenario
             sim.data.qpos[:2] += scenario["initial_offset_m"]
-            mujoco.mj_forward(sim.model, sim.data)
+            sim.physics.forward()
         if args.snapshot:
             steps = round(3 / sim.model.opt.timestep)
             for start in range(0, steps, STEPS_PER_FRAME):

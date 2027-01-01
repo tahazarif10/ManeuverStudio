@@ -12,6 +12,7 @@ from simulation.model.sensor_mounting import CAMERA_ID, SensorMount
 PROBE = "tello_editor_mount_probe"
 # Standard Tello's documented 76.2 mm diameter. The height range covers
 # the authored blade geometry (13.15–21.00 mm in body coordinates).
+ROTOR_INTERFERENCE = "Mount intersects a rotor swept volume. Keep the module clear of the blades."
 SWEEP_RADIUS_M = .0381
 SWEEP_Z_M = (.01315, .021)
 ATTACHMENT_GAP_M = .0006
@@ -221,12 +222,14 @@ def check_placement(sim, draft):
                 continue
             distance = mujoco.mj_geomDistance(model, data, probe, geom, .002, None)
             if distance < -CLEARANCE_TOLERANCE_M:
+                if name.startswith("prop_sweep_"):
+                    raise ValueError(ROTOR_INTERFERENCE)
                 label = f"mounted sensor {name.removeprefix('component_')}" if name.startswith("component_") else "Tello airframe"
                 raise ValueError(f"Mount intersects the {label}. Adjust its position or orientation.")
         if data.geom_xpos[probe, 2] - np.abs(data.geom_xmat[probe].reshape(3, 3)[2]) @ model.geom_size[probe] < -.00015:
             raise ValueError("Mount intersects the floor at the starting pose.")
         if _swept_rotor_interference(sim, mount):
-            raise ValueError("Mount intersects a rotor swept volume. Keep the module clear of the blades.")
+            raise ValueError(ROTOR_INTERFERENCE)
         if not _supports_mount(model.geom("airframe"), mount):
             raise ValueError("Mount is disconnected or its rear interface is unsupported. Seat it flat on the modeled shell.")
         return mount

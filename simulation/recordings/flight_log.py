@@ -1,40 +1,24 @@
 """Store timestamped camera frames and the simulation inputs that produced them."""
 
-from dataclasses import asdict
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import cv2
-import mujoco
 import numpy as np
 
 from simulation.model.mjcf import load_scene_tree
 from simulation.model.component_mounting import ComponentConfiguration
 from simulation.model.robot_registry import LEGACY_MODEL_ID
-from simulation.model.tello_camera_module import camera_sensor
-
-
-STATE = mujoco.mjtState.mjSTATE_INTEGRATION
+from simulation.robots.base import simulated_mass_properties
 
 
 def save_state(sim):
-    state = np.empty(mujoco.mj_stateSize(sim.model, STATE))
-    mujoco.mj_getState(sim.model, sim.data, state, STATE)
-    return state.tolist()
+    return sim.physics.save_state()
 
 
 def restore_state(sim, state):
-    state = np.asarray(state, dtype=np.float64)
-    mujoco.mj_setState(sim.model, sim.data, state, STATE)
-    mujoco.mj_forward(sim.model, sim.data)
-    mujoco.mj_setState(sim.model, sim.data, state, STATE)
-
-
-def simulated_mass_properties(sim):
-    properties = sim.robot_properties
-    return {key: properties[key] for key in ("total_mass_kg", "center_of_mass_body_m",
-                                             "principal_inertia_kg_m2", "principal_axes_in_body_quat_wxyz")}
+    sim.physics.restore_state(state)
 
 
 class FlightLog:
@@ -53,16 +37,7 @@ class FlightLog:
             snapshot.write_text(sim.scene_xml, encoding="utf-8", newline="")
         metadata = {"version": 1, "robot_model_id": sim.robot_model_id,
                     "initial_state": save_state(sim), "scenario": sim.scenario}
-        if sim.robot_model_id == "ryze_tello":
-            configuration = sim.component_configuration or ComponentConfiguration(sim.robot_model_id)
-            metadata["component_configuration"] = configuration.to_data()
-            metadata["robot_mass_properties"] = simulated_mass_properties(sim)
-            sensors = list(sim.module_sensors)
-            camera = camera_sensor(sim.model)
-            if camera is not None:
-                sensors.append(camera[1])
-            if sensors:
-                metadata["module_sensors"] = [asdict(sensor) for sensor in sensors]
+        metadata.update(sim.robot.recording_metadata())
         if native_sil:
             metadata["controller"] = {"kind": "native_sil", "fault_events_version": 1}
         if sim.course is not None:

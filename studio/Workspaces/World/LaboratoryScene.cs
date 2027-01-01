@@ -1,114 +1,108 @@
 using System.IO;
-using System.Text.Json.Serialization;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 
 namespace ManeuverStudio;
 
-// U and V are gate-local metres, relative to the centre of the selected rail face.
-// Scale moves the anchor, while the printed pattern and plate stay in physical metres.
-internal sealed record GateMarker([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Id, double Size, int Rail, int Face, double U, double V,
-    double Angle = 0, bool Plate = true, double Margin = .008, string? Family = MarkerPatterns.AprilTag, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanarMount? Mount = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? QuietZone = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CardColor = null)
+internal static class LaboratoryVisuals
 {
-    internal const string CardAsset = "color-card";
-    internal static readonly GateMarker RedCard = new(null,.15,0,2,0,0,Plate:false,Family:null,QuietZone:0,CardColor:"#FF0000");
-    internal double WhiteMargin => QuietZone ?? (CardColor!=null ? 0 : Size/MarkerPatterns.Definition(Family!).Cells);
-    internal double TotalSize => Size+2*WhiteMargin;
-    internal double OuterRadius => TotalSize/2+(Plate ? Margin : 0);
-}
+    private static readonly string[] faces=["Front","Rear","Left","Right","Top","Bottom"];
 
-internal sealed record LabObject(Guid Id, string AssetId, string Name, Vector3D Position, Vector3D Rotation,
-    Vector3D Scale, bool Visible, bool Locked, Dictionary<string,string> Colors, GateMarker[] Markers,
-    Dictionary<string,double>? Parameters=null, Dictionary<string,string>? Finishes=null)
-{
-    [JsonIgnore] public WorldAsset Asset => Equipment.Resolve(this);
-    [JsonIgnore] public bool StandaloneMarker => AssetId==GateMarker.CardAsset || MarkerPatterns.ForAsset(AssetId) is not null;
-    [JsonIgnore] public Matrix3D Frame
+    extension(GateMarker marker)
     {
-        get
-        {
-            var frame = Matrix3D.Identity;
-            frame.Rotate(new Quaternion(new(1,0,0), Rotation.X));
-            frame.Rotate(new Quaternion(new(0,1,0), Rotation.Y));
-            frame.Rotate(new Quaternion(new(0,0,1), Rotation.Z));
-            frame.Translate(Position);
-            return frame;
-        }
+        internal double WhiteMargin => marker.QuietZone ?? (marker.CardColor!=null ? 0 : marker.Size/MarkerPatterns.Definition(marker.Family!).Cells);
+        internal double TotalSize => marker.Size+2*marker.WhiteMargin;
+        internal double OuterRadius => marker.TotalSize/2+(marker.Plate ? marker.Margin : 0);
     }
 
-    [JsonIgnore] public Matrix3D Transform
+    extension(LabObject item)
     {
-        get
+        internal static LabObject Create(WorldAsset asset, Vector3D pos) =>
+            asset.Preset is {} template ? template with {Id=Guid.NewGuid(),Position=pos.ToProject()} :
+                new(Guid.NewGuid(),asset.Id,asset.Name,pos.ToProject(),new(),new(1,1,1),true,false,new(),
+                    asset.Id==GateMarker.CardAsset ? [GateMarker.RedCard] :
+                    MarkerPatterns.ForAsset(asset.Id) is {} family ? [new(0,.16,0,2,0,0, Plate:false, Family:family)] : []);
+
+        internal static Color Original(GeometryModel3D part) =>
+            ((SolidColorBrush)((DiffuseMaterial)((MaterialGroup)part.Material).Children[0]).Brush).Color;
+
+        internal static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+
+        internal WorldAsset Asset => Equipment.Resolve(item);
+        internal bool StandaloneMarker => item.AssetId==GateMarker.CardAsset || MarkerPatterns.ForAsset(item.AssetId) is not null;
+        internal Matrix3D Frame
         {
-            var m = Frame;
-            m.ScalePrepend(Scale);
+            get
+            {
+                var frame = Matrix3D.Identity;
+                frame.Rotate(new Quaternion(new(1,0,0), item.Rotation.X));
+                frame.Rotate(new Quaternion(new(0,1,0), item.Rotation.Y));
+                frame.Rotate(new Quaternion(new(0,0,1), item.Rotation.Z));
+                frame.Translate(item.Position.ToVector());
+                return frame;
+            }
+        }
+
+        internal Matrix3D Transform
+        {
+            get
+            {
+                var m = item.Frame;
+                m.ScalePrepend(item.Scale.ToVector());
+                return m;
+            }
+        }
+
+        internal string RegionOf(GeometryModel3D part)
+        {
+            if (item.AssetId is "box" or "cylinder")
+            {
+                int index=item.Asset.Geometry.Model.Children.IndexOf(part)-item.Asset.Geometry.Model.Children.Count+item.Asset.Geometry.CollisionHulls.Count;
+                if (item.AssetId=="box" && item.Parameters!=null) return faces[index];
+                if (item.AssetId=="cylinder" && index>0) return index==1 ? "Bottom cap" : "Top cap";
+            }
+            var original=LabObject.Hex(LabObject.Original(part));
+            // Keep older individually painted support posts editable.
+            if (item.AssetId=="gate" && original=="#3D4146" && !item.Colors.ContainsKey(original) && item.Finishes?.ContainsKey(original)!=true)
+                return "#50545B";
+            return original;
+        }
+        internal string BaseColor(string key)=>key.StartsWith('#') ? key : item.AssetId=="box" ? "#5DA3E8" : "#E7B567";
+        internal string ColorFor(string key)=>item.Colors.GetValueOrDefault(key,item.Colors.GetValueOrDefault(item.BaseColor(key),item.BaseColor(key)));
+        internal string Paint(GeometryModel3D part)=>item.ColorFor(item.RegionOf(part));
+        internal string FinishOf(GeometryModel3D part)=>item.Finishes?.GetValueOrDefault(item.RegionOf(part))??"Default";
+
+        internal IEnumerable<string> Regions()=>item.AssetId=="box" ? faces : item.Asset.Geometry.Model.Children.OfType<GeometryModel3D>()
+            .Select(item.RegionOf).Where(key=>key!="#18222A").Distinct();
+
+        // Rails in the geometry are left upright, sill, right upright, lintel.
+        internal (Point3D Origin, Vector3D Right, Vector3D Up, Vector3D Normal, double Width, double Height) Surface(int rail,int face)
+        {
+            var b = item.AssetId=="pad" ? item.Asset.Bounds : item.Asset.Geometry.CollisionHulls[^(4-rail)].Bounds;
+            Vector3D x=new(1,0,0), y=new(0,1,0), z=new(0,0,1);
+            var (right,up) = face switch
+            {
+                0 => (x,z), 1 => (-x,z), 2 => (x,y), 3 => (x,-y), 4 => (-y,z), _ => (y,z)
+            };
+            var normal=Vector3D.CrossProduct(right,up);
+            var size=new Vector3D(b.SizeX,b.SizeY,b.SizeZ);
+            var origin=new Point3D(b.X,b.Y,b.Z)+size*.5+normal*(Math.Abs(Vector3D.DotProduct(size,normal))*.5);
+            return (origin,right,up,normal,Math.Abs(Vector3D.DotProduct(size,right)),Math.Abs(Vector3D.DotProduct(size,up)));
+        }
+
+        internal Matrix3D MarkerFrame(GateMarker marker)
+        {
+            if (marker.Mount is {} mount) return mount.Frame(item, marker);
+            if (item.StandaloneMarker) return item.Frame;
+            var face=item.Surface(marker.Rail,marker.Face);
+            var origin=item.Transform.Transform(face.Origin+face.Right*marker.U+face.Up*marker.V);
+            var u=item.Frame.Transform(face.Right);
+            var v=item.Frame.Transform(face.Up);
+            var n=item.Frame.Transform(face.Normal);
+            var m=new Matrix3D(u.X,u.Y,u.Z,0,v.X,v.Y,v.Z,0,n.X,n.Y,n.Z,0,origin.X,origin.Y,origin.Z,1);
+            m.RotatePrepend(new Quaternion(new(0,0,1),marker.Angle));
             return m;
         }
-    }
-
-    public static LabObject Create(WorldAsset asset, Vector3D pos) =>
-        asset.Preset is {} template ? template with {Id=Guid.NewGuid(),Position=pos} :
-            new(Guid.NewGuid(),asset.Id,asset.Name,pos,new(),new(1,1,1),true,false,new(),
-                asset.Id==GateMarker.CardAsset ? [GateMarker.RedCard] :
-                MarkerPatterns.ForAsset(asset.Id) is {} family ? [new(0,.16,0,2,0,0, Plate:false, Family:family)] : []);
-
-    public static Color Original(GeometryModel3D part) =>
-        ((SolidColorBrush)((DiffuseMaterial)((MaterialGroup)part.Material).Children[0]).Brush).Color;
-
-    public static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
-
-    private static readonly string[] faces=["Front","Rear","Left","Right","Top","Bottom"];
-    public string RegionOf(GeometryModel3D part)
-    {
-        if (AssetId is "box" or "cylinder")
-        {
-            int index=Asset.Geometry.Model.Children.IndexOf(part)-Asset.Geometry.Model.Children.Count+Asset.Geometry.CollisionHulls.Count;
-            if (AssetId=="box" && Parameters!=null) return faces[index];
-            if (AssetId=="cylinder" && index>0) return index==1 ? "Bottom cap" : "Top cap";
-        }
-        var original=Hex(Original(part));
-        // Keep older individually painted support posts editable.
-        if (AssetId=="gate" && original=="#3D4146" && !Colors.ContainsKey(original) && Finishes?.ContainsKey(original)!=true)
-            return "#50545B";
-        return original;
-    }
-    public string BaseColor(string key)=>key.StartsWith('#') ? key : AssetId=="box" ? "#5DA3E8" : "#E7B567";
-    public string ColorFor(string key)=>Colors.GetValueOrDefault(key,Colors.GetValueOrDefault(BaseColor(key),BaseColor(key)));
-    public string Paint(GeometryModel3D part)=>ColorFor(RegionOf(part));
-    public string FinishOf(GeometryModel3D part)=>Finishes?.GetValueOrDefault(RegionOf(part))??"Default";
-
-    public IEnumerable<string> Regions()=>AssetId=="box" ? faces : Asset.Geometry.Model.Children.OfType<GeometryModel3D>()
-        .Select(RegionOf).Where(key=>key!="#18222A").Distinct();
-
-    // Rails in the geometry are left upright, sill, right upright, lintel.
-    public (Point3D Origin, Vector3D Right, Vector3D Up, Vector3D Normal, double Width, double Height) Surface(int rail,int face)
-    {
-        var b = AssetId=="pad" ? Asset.Bounds : Asset.Geometry.CollisionHulls[^(4-rail)].Bounds;
-        Vector3D x=new(1,0,0), y=new(0,1,0), z=new(0,0,1);
-        var (right,up) = face switch
-        {
-            0 => (x,z), 1 => (-x,z), 2 => (x,y), 3 => (x,-y), 4 => (-y,z), _ => (y,z)
-        };
-        var normal=Vector3D.CrossProduct(right,up);
-        var size=new Vector3D(b.SizeX,b.SizeY,b.SizeZ);
-        var origin=new Point3D(b.X,b.Y,b.Z)+size*.5+normal*(Math.Abs(Vector3D.DotProduct(size,normal))*.5);
-        return (origin,right,up,normal,Math.Abs(Vector3D.DotProduct(size,right)),Math.Abs(Vector3D.DotProduct(size,up)));
-    }
-
-    public Matrix3D MarkerFrame(GateMarker marker)
-    {
-        if (marker.Mount is {} mount) return mount.Frame(this, marker);
-        if (StandaloneMarker) return Frame;
-        var face=Surface(marker.Rail,marker.Face);
-        var origin=Transform.Transform(face.Origin+face.Right*marker.U+face.Up*marker.V);
-        var u=Frame.Transform(face.Right);
-        var v=Frame.Transform(face.Up);
-        var n=Frame.Transform(face.Normal);
-        var m=new Matrix3D(u.X,u.Y,u.Z,0,v.X,v.Y,v.Z,0,n.X,n.Y,n.Z,0,origin.X,origin.Y,origin.Z,1);
-        m.RotatePrepend(new Quaternion(new(0,0,1),marker.Angle));
-        return m;
     }
 }
 
@@ -201,7 +195,7 @@ internal static class LabGeometry
 
     public static string? Validate(LabObject item,bool checkAutoFootprint=false)
     {
-        static bool Finite(Vector3D vector) => double.IsFinite(vector.LengthSquared);
+        static bool Finite(ProjectVector vector) => double.IsFinite(vector.LengthSquared);
         if (!WorldAsset.Library.Any(a=>a.Id==item.AssetId) || string.IsNullOrWhiteSpace(item.Name)
             || item.Name.Length>64 || !Finite(item.Position) || !Finite(item.Rotation) || !Finite(item.Scale)
             || item.Scale.X<.01 || item.Scale.Y<.01 || item.Scale.Z<.01 || item.Colors==null || item.Markers==null)

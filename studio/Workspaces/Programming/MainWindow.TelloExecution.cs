@@ -8,15 +8,14 @@ public partial class MainWindow
 {
     private const string TelloPackagesEnvironment = "MANEUVER_STUDIO_TELLO_PACKAGES";
     private string? telloPackages;
-    private bool sdkWorker;
-    private bool sdkStopSent;
+    private bool sdkWorker => worker?.UsesSdk == true;
     private bool closeAfterSdk;
 
     private string? TelloPackages => telloPackages ?? Environment.GetEnvironmentVariable(TelloPackagesEnvironment);
 
     private void UpdateTelloControls(bool selected)
     {
-        bool available = robotModel?.ControllerInterfaces.Contains("tello_sdk") == true;
+        bool available = ExecutionSelection.SupportsSdk(robotModel);
         TelloSdkExecutionOption.IsEnabled = available;
         TelloSdkExecutionOption.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         TelloSdkControls.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
@@ -45,7 +44,7 @@ public partial class MainWindow
     private void OpenTelloSource(string file, bool video)
     {
         if (project is null || workspace is null ||
-            !ActiveRobot.ControllerInterfaces.Contains("tello_sdk") || !ConfirmChanges()) return;
+            !ExecutionSelection.SupportsSdk(ActiveRobot) || !ConfirmChanges()) return;
         try
         {
             var folder = Path.Combine(workspace.Root, "missions");
@@ -58,22 +57,6 @@ public partial class MainWindow
         catch (Exception ex) when (IsProjectError(ex))
         {
             ReportProjectError(ex);
-        }
-    }
-
-    private async void RequestSdkStop()
-    {
-        if (sdkStopSent || worker is not { HasExited: false } process) return;
-        sdkStopSent = stopRequested = true;
-        ShowSimulationRunState("Stopping…", "Editing");
-        SendViewportCommand(new { stop = true });
-
-        // Leave the worker time to land, close the video sender, and reap its controller.
-        await Task.WhenAny(process.WaitForExitAsync(), Task.Delay(TimeSpan.FromSeconds(16)));
-        if (ReferenceEquals(worker, process) && !process.HasExited)
-        {
-            Output.AppendText("The SDK worker exceeded its shutdown time limit." + Environment.NewLine);
-            StopWorker();
         }
     }
 }

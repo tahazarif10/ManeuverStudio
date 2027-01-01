@@ -132,7 +132,9 @@ internal static class Setup
                 }
             }
             if (!File.Exists(Path.Combine(staging, Executable)) ||
-                !File.Exists(Path.Combine(staging, "python", "python.exe")))
+                !File.Exists(Path.Combine(staging, "python", "python.exe")) ||
+                !File.Exists(Path.Combine(staging, ".runtime", "Python313", "python.exe")) ||
+                !File.Exists(Path.Combine(staging, "ManeuverStudio.Core.dll")))
                 throw new InvalidDataException("The extracted installation is incomplete.");
             using (var resource = Resource("ManeuverStudio.Uninstall"))
             using (var output = File.Open(Path.Combine(staging, Installation.Uninstaller), FileMode.CreateNew))

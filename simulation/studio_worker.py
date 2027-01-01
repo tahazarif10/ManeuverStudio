@@ -9,11 +9,9 @@ from dataclasses import asdict
 import hashlib
 import json
 import math
-import mmap
 import os
 from pathlib import Path
 import sys
-import struct
 from threading import Event, Thread
 from types import SimpleNamespace
 import time
@@ -22,6 +20,8 @@ from tempfile import TemporaryDirectory
 import cv2
 import numpy as np
 
+from simulation.frame_transport import OverviewFrames, scene_mapping, write_scene
+from simulation.studio_cameras import mission_images
 from simulation.observer_lab import Laboratory
 from simulation.observer_gpu import GpuTransportError, SharedSurfaces
 from simulation.model.component_definition import ComponentDefinition
@@ -36,7 +36,7 @@ from simulation.model.robot_registry import LEGACY_MODEL_ID, get_robot_model
 from simulation.control.native_sil import ForwardCameraStream, NativeController
 from simulation.engine import (
     SCENE, STEPS_PER_FRAME, RotorSamples, GraphicsInitializationError, Simulation, create_renderer,
-    load_scenario, marker_offset, observe, parse_scenario,
+    load_scenario, marker_offset, parse_scenario,
 )
 import mujoco
 
@@ -844,47 +844,42 @@ class LiveResolution:
 class LiveOverview:
     """Single writer, single reader. Never overwrite the published or held slot."""
 
-    HEADER = 160
-    LIVE_HEADER = 168  # Existing projection fields followed by the shared GPU handle.
-    CONTROL = 24
-    MAX_CPU_PIXELS = 4096 * 1080
-    SLOT = LIVE_HEADER + MAX_CPU_PIXELS * 4
-    CAPACITY = CONTROL + 3 * SLOT
+    HEADER = OverviewFrames.HEADER
+    LIVE_HEADER = OverviewFrames.LIVE_HEADER
+    CONTROL = OverviewFrames.CONTROL
+    MAX_CPU_PIXELS = OverviewFrames.MAX_CPU_PIXELS
+    SLOT = OverviewFrames.SLOT
+    CAPACITY = OverviewFrames.CAPACITY
 
     def __init__(self, sim, tag, size, *, stopped=None, course=(), world_poses=False, pending=None):
-        self.shared_pose = None
+        self.world_poses = world_poses
         self.pending = pending if pending is not None else deque(maxlen=1)
         if pending is None:
             Thread(target=read_view_commands, args=(sys.stdin.fileno(), self.pending, stopped), daemon=True).start()
-        if world_poses:
-            # The WPF World renderer owns the camera and immutable scene.
-            # Only publish the live body transform and propeller state.
-            self.shared_pose = mmap.mmap(-1, self.CONTROL + 3*self.LIVE_HEADER, tagname=tag)
-            self.sequence = 0
+        if not world_poses:
+            self.model = copy(sim.model)
+            self.poses = ()
             self.update(sim)
-            return
-        self.model = copy(sim.model)
-        self.poses = ()
-        self.update(sim)
-        self.stop = Event()
-        self.shared_frames = mmap.mmap(-1, self.CAPACITY, tagname=tag)
-        self.thread = Thread(target=self.render, args=(tag, size, sim.drone_id, sim.robot_model_id, course), daemon=True)
-        self.thread.start()
+        self.frames = OverviewFrames(tag, world_poses)
+        try:
+            if world_poses:
+                self.update(sim)
+            else:
+                self.stop = Event()
+                self.thread = Thread(target=self.render, args=(size, sim.drone_id, sim.robot_model_id, course),
+                                     daemon=True)
+                self.thread.start()
+        except BaseException:
+            self.frames.close()
+            raise
 
     def update(self, sim):
         angles = getattr(sim, "propeller_angles", None)
-        if self.shared_pose is not None:
-            current, held = struct.unpack_from("<ii", self.shared_pose)
-            slot = next(i for i in (1, 2, 3) if i not in (current, held))
-            offset = self.CONTROL + (slot - 1)*self.LIVE_HEADER
-            self.sequence += 1
+        if self.world_poses:
             body = sim.drone_id
             spinning = sim.data.ctrl[:4] >= .01*sim.model.actuator_ctrlrange[:4, 1]
-            struct.pack_into("<i17d", self.shared_pose, offset, self.sequence,
-                             *sim.data.xpos[body], *sim.data.xquat[body],
-                             *(angles[:4] if angles is not None else (0.,)*4), *spinning,
-                             sim.data.time, time.monotonic())
-            struct.pack_into("<i", self.shared_pose, 0, slot)
+            self.frames.publish_pose(sim.data.xpos[body], sim.data.xquat[body],
+                                     angles[:4] if angles is not None else (0.,)*4, spinning, sim.data.time)
             return
         pose = (time.monotonic(), sim.data.time, sim.data.qpos.copy(), angles,
                 sim.data.ctrl.copy() if angles is not None else None)
@@ -893,21 +888,19 @@ class LiveOverview:
         self.poses = (*self.poses[-7:], pose)
 
     def close(self):
-        if self.shared_pose is not None:
-            self.shared_pose.close()
+        if self.frames.mapping.closed:
             return
-        self.stop.set()
-        self.thread.join()
-        self.shared_frames.close()
+        if not self.world_poses:
+            # The render thread releases its GL context and surfaces before unmapping.
+            self.stop.set()
+            self.thread.join()
+        self.frames.close()
 
     @property
     def preview_mask(self):
-        # Reserved overview control byte: bit 0 suppresses forward JPEG,
-        # bit 1 suppresses downward JPEG. Zero preserves standalone consumers.
-        mapping = self.shared_pose if self.shared_pose is not None else self.shared_frames
-        return mapping[20]
+        return self.frames.preview_mask
 
-    def render(self, tag, size, drone_id, robot_model_id, course):
+    def render(self, size, drone_id, robot_model_id, course):
         model = self.model
         data = mujoco.MjData(model)
         data.qpos[:] = self.poses[-1][2]
@@ -916,94 +909,76 @@ class LiveOverview:
         camera = ObserverCamera(sim, direct_rgb=True, course=course, isolated_model=True)
         camera.pending = self.pending
         camera.gpu_enabled = sys.platform == "win32" and robot_model_id == "ryze_tello"
-        sequence = published = 0
+        frames = self.frames
         next_frame = time.monotonic()
         velocity = np.empty(model.nv)
         profile = os.environ.get("MANEUVER_VIEWPORT_PROFILE")
-        profile_file = open(profile, "w", encoding="ascii") if profile else None
+        profile_file = None
         try:
+            profile_file = open(profile, "w", encoding="ascii") if profile else None
             camera.resize(sim, size or (640, 480))
-            with nullcontext(self.shared_frames) as shared:
-                while not self.stop.is_set():
-                    started = time.monotonic()
-                    poses = self.poses
-                    display_at = started - .04
-                    latest = poses[-1]
-                    past = poses[-2] if len(poses) > 1 else latest
-                    for sample in reversed(poses[:-1]):
-                        past = sample
-                        if past[0] <= display_at:
-                            break
-                        latest = past
-                    span = latest[0] - past[0]
-                    phase = min(1, max(0, (display_at - past[0]) / span)) if span > 0 else 1
-                    data.qpos[:] = past[2]
-                    mujoco.mj_differentiatePos(model, velocity, 1, past[2], latest[2])
-                    mujoco.mj_integratePos(model, data.qpos, velocity, phase)
-                    data.time = past[1] + phase * (latest[1] - past[1])
-                    if latest[3] is not None:
-                        sim.propeller_angles = past[3] + phase * (latest[3] - past[3])
-                        sim.propeller_thrust = past[4] + phase * (latest[4] - past[4])
-                    mujoco.mj_forward(model, data)
-                    held = struct.unpack_from("<i", shared, 4)[0]
-                    slot = next(i for i in (1, 2, 3) if i != held and i != published)
-                    camera.gpu_slot = slot
-                    if camera.gpu_enabled and struct.unpack_from("<i", shared, 16)[0]:
-                        camera.disable_gpu("Direct3D surface rejected by WPF")
+            while not self.stop.is_set():
+                started = time.monotonic()
+                poses = self.poses
+                display_at = started - .04
+                latest = poses[-1]
+                past = poses[-2] if len(poses) > 1 else latest
+                for sample in reversed(poses[:-1]):
+                    past = sample
+                    if past[0] <= display_at:
+                        break
+                    latest = past
+                span = latest[0] - past[0]
+                phase = min(1, max(0, (display_at - past[0]) / span)) if span > 0 else 1
+                data.qpos[:] = past[2]
+                mujoco.mj_differentiatePos(model, velocity, 1, past[2], latest[2])
+                mujoco.mj_integratePos(model, data.qpos, velocity, phase)
+                data.time = past[1] + phase * (latest[1] - past[1])
+                if latest[3] is not None:
+                    sim.propeller_angles = past[3] + phase * (latest[3] - past[3])
+                    sim.propeller_thrust = past[4] + phase * (latest[4] - past[4])
+                mujoco.mj_forward(model, data)
+                slot = frames.next_slot()
+                camera.gpu_slot = slot
+                if camera.gpu_enabled and frames.gpu_rejected:
+                    camera.disable_gpu("Direct3D surface rejected by WPF")
+                    camera.resize(sim, None)
+                bgra = camera.frame(sim)
+                rendered = time.monotonic()
+                if bgra is None:
+                    width, height = camera.renderer.width, camera.renderer.height
+                else:
+                    height, width = bgra.shape[:2]
+                frames.publish_frame(slot, camera, bgra, width, height)
+                finished = time.monotonic()
+                if bgra is not None:
+                    if not camera.tello_live:
+                        camera.resolution.observe(finished - started)
+                    elif camera.renderer.height > 1080:
                         camera.resize(sim, None)
-                    bgra = camera.frame(sim)
-                    rendered = time.monotonic()
-                    if bgra is None:
-                        width, height = camera.renderer.width, camera.renderer.height
-                    else:
-                        height, width = bgra.shape[:2]
-                    projection = camera.projection
-                    base = self.CONTROL + (slot - 1) * self.SLOT
-                    sequence += 1
-                    struct.pack_into("<iii14d", shared, base, sequence, width, height,
-                                     *projection.eye, *projection.forward, *projection.up, *projection.right,
-                                     projection.scale, projection.aspect)
-                    robot_label = camera.robot_label or (-1., -1.)
-                    gate_label = camera.gate_label or (-1., -1.)
-                    struct.pack_into("<6fi2f", shared, base + 124, camera.camera.distance, camera.grid_spacing,
-                                     *robot_label, *gate_label, camera.gate_index, *(camera.floor_half * 2))
-                    struct.pack_into("<Q", shared, base + self.HEADER, camera.gpu_handle)
-                    if bgra is not None:
-                        dest = np.ndarray((height, width, 4), np.uint8, buffer=shared, offset=base + self.LIVE_HEADER)
-                        cv2.flip(bgra, 0, dst=dest)
-                        del dest
-                    # Aligned DWORD publication on the win-x64 shared-memory transport.
-                    struct.pack_into("<i", shared, 0, slot)
-                    published = slot
-                    finished = time.monotonic()
-                    if bgra is not None:
-                        if not camera.tello_live:
-                            camera.resolution.observe(finished - started)
-                        elif camera.renderer.height > 1080:
-                            camera.resize(sim, None)
-                    elif height > 1080:
-                        # Sustained render overruns select 1080p for the rest
-                        # of this run. Keep projection aspect and avoid oscillation.
-                        camera.slow_frames = max(0, camera.slow_frames + (3 if finished - started > .016 else -1))
-                        if camera.slow_frames >= 90:
-                            camera.gpu_height = 1080
-                            camera.resize(sim, None)
-                    if profile_file:
-                        print(started, (rendered - started) * 1000, (finished - rendered) * 1000,
-                              width, height, camera.renderer._mjr_context.offSamples, int(bgra is None),
-                              sep=",", file=profile_file, flush=sequence % 60 == 0)
-                    # Phase-lock to WPF's composition clock, allowing a full
-                    # refresh for GPU work. Coast through delayed UI ticks.
-                    tick = struct.unpack_from("<d", shared, 8)[0]
-                    period = 1 / 60
-                    next_frame += period
-                    if 0 <= finished - tick < 2 * period:
-                        phase_error = math.remainder(tick - next_frame, period)
-                        next_frame += max(-.0015, min(.0015, phase_error * .5))
-                    next_frame = max(next_frame, finished)
-                    delay = next_frame - finished
-                    if delay > 0:
-                        time.sleep(delay)
+                elif height > 1080:
+                    # Sustained render overruns select 1080p for the rest
+                    # of this run. Keep projection aspect and avoid oscillation.
+                    camera.slow_frames = max(0, camera.slow_frames + (3 if finished - started > .016 else -1))
+                    if camera.slow_frames >= 90:
+                        camera.gpu_height = 1080
+                        camera.resize(sim, None)
+                if profile_file:
+                    print(started, (rendered - started) * 1000, (finished - rendered) * 1000,
+                          width, height, camera.renderer._mjr_context.offSamples, int(bgra is None),
+                          sep=",", file=profile_file, flush=frames.sequence % 60 == 0)
+                # Phase-lock to WPF's composition clock, allowing a full
+                # refresh for GPU work. Coast through delayed UI ticks.
+                tick = frames.composition_tick
+                period = 1 / 60
+                next_frame += period
+                if 0 <= finished - tick < 2 * period:
+                    phase_error = math.remainder(tick - next_frame, period)
+                    next_frame += max(-.0015, min(.0015, phase_error * .5))
+                next_frame = max(next_frame, finished)
+                delay = next_frame - finished
+                if delay > 0:
+                    time.sleep(delay)
         finally:
             camera.close()
             if profile_file:
@@ -1170,7 +1145,7 @@ class CoursePreview:
                 geom = sim.model.geom(f"{name}_stand_{side}")
                 geom.pos[2] = 0.055 + stand / 2 - z
                 geom.size[2] = stand / 2
-        mujoco.mj_forward(sim.model, sim.data)
+        sim.physics.forward()
 
     def frame(self, shared=None):
         sim = self.sim
@@ -1200,10 +1175,7 @@ class CoursePreview:
         if shared is None:
             packet["overview"] = encode_overview(image)
         else:
-            height, width = image.shape[:2]
-            struct.pack_into("<ii", shared, 4, width, height)
-            shared.seek(LiveOverview.HEADER)
-            shared.write(memoryview(image).cast("B"))
+            write_scene(shared, image)
         return packet
 
 
@@ -1268,7 +1240,7 @@ def edit_course(args, stream):
         try:
             if scenario and not args.robot_pose:
                 sim.data.qpos[:2] += scenario["initial_offset_m"]
-                mujoco.mj_forward(sim.model, sim.data)
+                sim.physics.forward()
             if component_workspace:
                 paint_studio_floor(sim.model)
                 for mount in component_config.experimental_attachments:
@@ -1287,7 +1259,7 @@ def edit_course(args, stream):
     shared = None
     try:
         if args.overview_map:
-            shared = mmap.mmap(-1, LiveOverview.HEADER + 2_500_000 * 3, tagname=args.overview_map)
+            shared = scene_mapping(args.overview_map)
         if args.robot_preview:
             editor.set_view(robot=True)
         frame = editor.frame(shared)
@@ -1446,7 +1418,7 @@ def edit_course(args, stream):
             editor.sim.close()
 
 
-def main():
+def main(*, standalone=False):
     parser = argparse.ArgumentParser(description=__doc__)
     controller = parser.add_mutually_exclusive_group()
     controller.add_argument("--mission", type=Path)
@@ -1573,6 +1545,12 @@ def main():
                     validate_resting_pose(checked)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
+    # Only the dedicated worker can own a process-lifetime job. Imported callers
+    # (including validation probes) must never enroll their host process.
+    if standalone and sys.platform == "win32" and not args.edit_course:
+        from simulation.control.controller_job import own_controller_process_tree
+
+        own_controller_process_tree()
     stream = sys.stdout
     with redirect_stdout(sys.stderr):
         if args.edit_course:
@@ -1765,7 +1743,7 @@ def run_tello_sdk(args, stream, *, automatic=None, raw_udp=False, view_commands=
         if args.scenario_data is not None:
             sim.scenario = args.scenario_data
             sim.data.qpos[:2] += sim.scenario["initial_offset_m"]
-            mujoco.mj_forward(sim.model, sim.data)
+            sim.physics.forward()
         if args.world_preset == "tello_laboratory" and args.laboratory_file:
             sim.course = LaboratoryJudge(sim, args.laboratory_file)
         elif course:
@@ -1983,12 +1961,12 @@ def run(args, stream, mission, *, pending=None):
         if args.scenario_data is not None:
             sim.scenario = args.scenario_data
             sim.data.qpos[:2] += sim.scenario["initial_offset_m"]
-            mujoco.mj_forward(sim.model, sim.data)
+            sim.physics.forward()
         if course:
             sim.course = CourseJudge(sim, course)
-        is_tello = sim.robot_model_id == "ryze_tello"
-        review_view = create_tello_review_view(sim) if is_tello and args.record else None
-        if is_tello and review_view is None:
+        animate_propellers = sim.robot.animated_propellers
+        review_view = create_tello_review_view(sim) if animate_propellers and args.record else None
+        if animate_propellers and review_view is None:
             sim.propeller_angles = np.zeros(sim.model.nu)
         if args.overview_map:
             live_overview = LiveOverview(sim, args.overview_map, args.preview_size, course=course,
@@ -2007,22 +1985,16 @@ def run(args, stream, mission, *, pending=None):
             while args.steps is None or steps < args.steps:
                 started = time.monotonic()
                 batch = STEPS_PER_FRAME if args.steps is None else min(STEPS_PER_FRAME, args.steps - steps)
-                commands = [] if log else RotorSamples() if is_tello else None
+                commands = [] if log else RotorSamples() if animate_propellers else None
                 for _ in range(batch):
                     sim.step(commands)
                 steps += batch
-                if is_tello:
+                if animate_propellers:
                     sim.propeller_angles = advance_tello_propellers(sim.propeller_angles, sim.model, commands)
                 if live_overview:
                     live_overview.update(sim)
                 mask = live_overview.preview_mask if live_overview else 0
-                forward_guidance = not args.low_level_control and callable(sim.guide_forward)
-                downward_guidance = not args.low_level_control and not forward_guidance
-                onboard, center = observe(sim) if log or downward_guidance or not mask & 2 else (None, None)
-                forward = None
-                if sim.forward_camera_id >= 0 and (log or forward_guidance or not mask & 1):
-                    forward = (camera_stream.render(sim.data.time) if camera_stream is not None
-                               else sim.frame(sim.forward_camera_id))
+                onboard, center, forward = mission_images(sim, args.low_level_control, log, mask, camera_stream)
                 offset = marker_offset(onboard, center)
                 gate = sim.guide(offset, forward)
                 overview = tello_review_frame(review_view, sim) if review_view is not None else None

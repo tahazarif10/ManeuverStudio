@@ -188,7 +188,7 @@ public partial class LaboratoryView
         {
             var n=hit.Normal;
             var rotation=new Vector3D(-Math.Asin(Math.Clamp(n.Y,-1,1))*180/Math.PI, Math.Atan2(n.X,n.Z)*180/Math.PI,0);
-            var room=Standalone(tag with {Mount=new(PlanarMount.Room,0,default,n)},(Vector3D)hit.Point,rotation);
+            var room=Standalone(tag with {Mount=new(PlanarMount.Room,0,default,n.ToProject())},(Vector3D)hit.Point,rotation);
             if (source.StandaloneMarker && replaceMarker>=0) room=room with {Id=source.Id,Name=source.Name};
             items.Add(room);
             markerDestination=room.Id;
@@ -232,7 +232,7 @@ public partial class LaboratoryView
     private static LabObject Standalone(GateMarker tag,Vector3D position,Vector3D rotation)
     {
         var asset=WorldAsset.Library.First(a=>tag.CardColor!=null ? a.Id==GateMarker.CardAsset : MarkerPatterns.ForAsset(a.Id)==tag.Family);
-        return LabObject.Create(asset,position) with {Rotation=rotation,Markers=[tag]};
+        return LabObject.Create(asset,position) with {Rotation=rotation.ToProject(),Markers=[tag]};
     }
 
     private void DetachMarker(object sender,RoutedEventArgs e)
@@ -250,7 +250,7 @@ public partial class LaboratoryView
     {
         var frame=host.MarkerFrame(tag);
         return Standalone(tag with {Mount=null,U=0,V=0,Angle=0,Rail=0,Face=2},
-            new(frame.OffsetX,frame.OffsetY,frame.OffsetZ),Euler(frame));
+            new(frame.OffsetX,frame.OffsetY,frame.OffsetZ),frame.ToWorldTransform().Euler().ToVector());
     }
 
     private void RemoveMarker(object sender,RoutedEventArgs e)

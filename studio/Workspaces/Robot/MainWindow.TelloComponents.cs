@@ -63,8 +63,10 @@ public partial class MainWindow
         double[] ShellCenterM, double[] ShellHalfM);
 
     private ComponentPreview? componentPreview;
-    private StudioTelloConfiguration? telloConfiguration;
-    private readonly Dictionary<string, StudioTelloConfiguration> telloModeDrafts = new();
+    private readonly RobotEditorContribution telloContribution;
+    private readonly TelloEditor telloEditor = new();
+    private StudioTelloConfiguration? telloConfiguration => telloEditor.Configuration;
+    private string? componentRequest => telloEditor.Pending;
     private string? savedTelloConfigurationKey;
 
     private string? TelloConfigurationKey()
@@ -81,17 +83,12 @@ public partial class MainWindow
         mirrorUndo.Clear();
         mirrorRedo.Clear();
         MirrorInspector.IsExpanded = false;
-        telloConfiguration = configuration;
-        telloConfigurationFile = null;
-        telloModeDrafts.Clear();
+        telloEditor.Load(configuration);
     }
-    private string? telloConfigurationFile;
-    private string? requestedComponentFile;
-    private string? componentRequest;
-    private string? requestedSensorSelection;
+
     private bool renderingTelloCatalog;
 
-    private bool TelloCatalogActive => activeWorkspace == Workspace.Robot && robotModel?.ModelId == "ryze_tello";
+    private bool TelloCatalogActive => navigation.ActiveEditor == telloContribution;
 
     private void AddTelloConfigurationArguments(System.Diagnostics.ProcessStartInfo start)
     {
@@ -106,9 +103,7 @@ public partial class MainWindow
         TelloRobotCatalog.Visibility = TelloBrowser.Visibility = Visibility.Collapsed;
         ClearTelloDraft();
         componentPreview = null;
-        componentRequest = null;
-        requestedComponentFile = null;
-        requestedSensorSelection = null;
+        telloEditor.CancelRequest();
     }
 
     private void ReadTelloComponents(JsonElement frame)
@@ -117,9 +112,7 @@ public partial class MainWindow
         bool reply = frame.TryGetProperty("command", out var command) && command.GetString() == "component_configuration";
         if (reply && frame.TryGetProperty("notice", out var notice))
         {
-            componentRequest = null;
-            requestedComponentFile = null;
-            requestedSensorSelection = null;
+            telloEditor.CancelRequest();
             ComponentMessage(notice.GetString());
             if (telloDraft is not null)
             {
@@ -132,22 +125,23 @@ public partial class MainWindow
         if (!frame.TryGetProperty("tello_components", out var data)) return;
         componentPreview = data.Deserialize<ComponentPreview>(StudioProject.JsonOptions)
             ?? throw new InvalidDataException("No Tello component preview was returned.");
-        telloConfiguration = componentPreview.Configuration;
+        var request = componentRequest;
+        var old = TelloCatalogChoice.SelectedItem as CatalogSelection;
+        var wanted = telloEditor.Accept(componentPreview.Configuration, reply, old?.Id);
+        var config = componentPreview.Configuration;
         if (MirrorInspector.IsExpanded) EditMirror();
-        telloModeDrafts[telloConfiguration.Mode] = telloConfiguration;
         if (reply)
         {
-            telloConfigurationFile = componentRequest == "open" ? requestedComponentFile : null;
-            if (componentRequest == "module")
+            if (request == "module")
             {
                 PlayTelloMountFeedback(telloDraft);
                 ClearTelloDraft();
             }
-            var message = componentRequest switch
+            var message = request switch
             {
                 "open" => "Configuration opened.",
                 "reset" => "Stock configuration restored.",
-                "mode" => telloConfiguration.Mode == "creative" ? "Creative mode is experimental." : "Realistic mode restored.",
+                "mode" => config.Mode == "creative" ? "Creative mode is experimental." : "Realistic mode restored.",
                 "module" => "Sensor mount applied.",
                 "remove_module" => "Sensor module removed.",
                 _ => "Mounting updated."
@@ -156,18 +150,11 @@ public partial class MainWindow
             Status.Text = message;
         }
         else ComponentMessage(null);
-        componentRequest = null;
-        requestedComponentFile = null;
-
-        var old = TelloCatalogChoice.SelectedItem as CatalogSelection;
-        var wanted = requestedSensorSelection ?? old?.Id ?? "ryze-tello-forward-camera";
-
-        requestedSensorSelection = null;
         telloEntries = componentPreview.Catalog.Where(part => part.Category == "stock"
                 && !componentPreview.Slots.Any(slot => slot.StockProfile == part.Id))
             .Select(part => new CatalogSelection(part.Id, part.Name, Part: part))
             .Concat(InstalledSlotSelections(componentPreview))
-            .Concat(ModuleSelections(telloConfiguration, componentPreview.Modules))
+            .Concat(ModuleSelections(config, componentPreview.Modules))
             .OrderBy(entry => TelloTaxonomy.Order(entry.Type))
             .ToArray();
         RebuildTelloCatalog(wanted);
@@ -178,7 +165,7 @@ public partial class MainWindow
         TelloInertia.Text = string.Join(", ", componentPreview.Inertia.Select(i => $"{i:0.00000000}")) + " kg·m²";
         EffectiveMass.Text = $"{componentPreview.MassKg:0.000###} kg";
         TelloInspectorMass.Text = $"{componentPreview.MassKg * 1000:0.0##} g";
-        MassSource.Text = TelloMassSource(telloConfiguration);
+        MassSource.Text = TelloMassSource(config);
         ShowTelloSelection();
         UpdateWorkspaceState();
     }
@@ -191,7 +178,7 @@ public partial class MainWindow
         if (renderingTelloCatalog || telloConfiguration is not { } config || componentRequest is not null ||
             TelloModeChoice.SelectedItem is not ComboBoxItem { Tag: string mode } || mode == config.Mode) return;
         ClearTelloDraft();
-        SendComponentConfiguration(telloModeDrafts.GetValueOrDefault(mode) ?? StudioTelloConfiguration.Stock(mode), "mode");
+        SendComponentConfiguration(telloEditor.ForMode(mode), "mode");
     }
 
     private static string Label(string id)
@@ -225,7 +212,7 @@ public partial class MainWindow
     {
         if (componentPreview is null) return;
         bool ready = componentRequest is null && coursePreview is not null && !closingEditor;
-        TelloConfigurationName.Text = telloConfigurationFile is not null ? Path.GetFileName(telloConfigurationFile)
+        TelloConfigurationName.Text = telloEditor.FileName is not null ? Path.GetFileName(telloEditor.FileName)
             : telloConfiguration?.HasAttachments == true ? "Configured assembly" : "Stock assembly";
         renderingTelloCatalog = true;
         TelloModeChoice.SelectedIndex = telloConfiguration?.Mode == "creative" ? 1 : 0;
@@ -233,7 +220,7 @@ public partial class MainWindow
         TelloModeChoice.IsEnabled = ready;
         OpenTelloConfiguration.IsEnabled = SaveTelloConfiguration.IsEnabled = ready;
         ResetTelloConfiguration.IsEnabled = ready &&
-            (telloConfigurationFile is not null || telloConfiguration?.HasAttachments == true);
+            (telloEditor.FileName is not null || telloConfiguration?.HasAttachments == true);
         bool selected = TelloCatalogChoice.SelectedItem is CatalogSelection;
         TelloNoSelection.Visibility = selected ? Visibility.Collapsed : Visibility.Visible;
         TelloInspectorDetail.Visibility = selected && draftModule is null ? Visibility.Visible : Visibility.Collapsed;
@@ -295,13 +282,8 @@ public partial class MainWindow
     private void SendComponentConfiguration(object configuration, string request, string? file = null, SensorMount? placement = null)
     {
         if (!TelloCatalogActive || coursePreview is null || closingEditor || componentRequest is not null) return;
-        componentRequest = request;
-        requestedComponentFile = file;
         ComponentMessage("Checking configuration…");
-        var data = JsonSerializer.SerializeToElement(configuration, StudioProject.JsonOptions);
-        var mount = placement is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(placement, StudioProject.JsonOptions);
-        SendViewportCommand(new { command = "component_configuration", configuration = data, placement = mount,
-            validate_assembly = request == "open" });
+        SendViewportCommand(telloEditor.Request(configuration, request, file, placement));
         ShowTelloSelection();
     }
 
@@ -326,14 +308,14 @@ public partial class MainWindow
     {
         if (telloConfiguration is not { } config) return;
         var picker = new SaveFileDialog { InitialDirectory = SavedTelloFolder(), Filter = "Tello component configuration (*.tello.json)|*.tello.json",
-            DefaultExt = ".tello.json", FileName = telloConfigurationFile is null ? "Tello configuration" : Path.GetFileName(telloConfigurationFile) };
+            DefaultExt = ".tello.json", FileName = telloEditor.FileName is null ? "Tello configuration" : Path.GetFileName(telloEditor.FileName) };
         if (picker.ShowDialog(this) != true) return;
         string temporary = picker.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             File.WriteAllText(temporary, JsonSerializer.Serialize(config, StudioProject.JsonOptions));
             File.Move(temporary, picker.FileName, overwrite: true);
-            telloConfigurationFile = picker.FileName;
+            telloEditor.FileName = picker.FileName;
             ComponentMessage("Configuration saved.");
             ShowTelloSelection();
         }
@@ -356,14 +338,9 @@ public partial class MainWindow
 
     private void RestoreComponentSlot(object sender, RoutedEventArgs e)
     {
-        if (telloConfiguration is { } config && TelloCatalogChoice.SelectedItem is CatalogSelection { Slot: { } slot })
-            SendComponentConfiguration(config with
-            {
-                Installations = config.Installations.Where(item => item.SlotId != slot.Id).ToArray(),
-            }, "restore");
+        if (telloConfiguration is not null && TelloCatalogChoice.SelectedItem is CatalogSelection { Slot: { } slot })
+            SendComponentConfiguration(telloEditor.Restore(slot.Id), "restore");
     }
-
-    private static string SensorSelectionKey(string id) => $"sensor:{id}";
 
     private static IEnumerable<CatalogSelection> InstalledSlotSelections(ComponentPreview preview)
     {
@@ -381,12 +358,11 @@ public partial class MainWindow
         {
             var mount = item.Deserialize<SensorMount>(StudioProject.JsonOptions)!;
             var module = modules.First(profile => profile.Id == mount.ModuleId);
-            yield return new CatalogSelection(SensorSelectionKey(mount.SensorId), module.Name, Module: module, Mount: mount);
+            yield return new CatalogSelection(TelloEditor.SelectionKey(mount.SensorId), module.Name, Module: module, Mount: mount);
         }
     }
 
-    private static string SensorId(JsonElement item) =>
-        item.TryGetProperty("sensor_id", out var id) ? id.GetString()! : item.GetProperty("module_id").GetString()!;
+    private static string SensorId(JsonElement item) => TelloEditor.SensorId(item);
 
     private void MountTofModule(object sender, RoutedEventArgs e)
     {
@@ -397,15 +373,10 @@ public partial class MainWindow
 
     private void RemoveTofModule(object sender, RoutedEventArgs e)
     {
-        if (telloConfiguration is not { Mode: "creative" } config || componentRequest is not null
+        if (telloConfiguration is not { Mode: "creative" } || componentRequest is not null
             || TelloCatalogChoice.SelectedItem is not CatalogSelection { Mount: { } mount }) return;
         PlayTelloMountFeedback(mount, removing: true);
-        requestedSensorSelection = mount.ModuleId == SensorMount.CameraId ? "new-camera-mount" : "new-tof-mount";
-        SendComponentConfiguration(config with
-        {
-            ExperimentalAttachments = (config.ExperimentalAttachments ?? [])
-                .Where(item => SensorId(item) != mount.SensorId).ToArray(),
-        }, "remove_module");
+        SendComponentConfiguration(telloEditor.Remove(mount), "remove_module");
     }
 
     private void UpdateTelloComponentMarker() => RefreshTelloMountOverlay();

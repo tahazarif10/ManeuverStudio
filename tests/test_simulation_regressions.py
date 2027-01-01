@@ -101,6 +101,14 @@ class SimulationRegressionTests(unittest.TestCase):
         self.assertEqual([(e["kind"], e["object"]) for e in first["events"]], [("collision", 1)])
         self.place_drone(sim, clear)
         self.place_drone(sim, upright)
+        # A one-tick dropout must not rearm the 50 ms contact debounce.
+        brief = sim.course.take_sample(sim.data.time)
+        self.assertEqual(brief["collisions"], 1)
+        self.assertEqual(brief["events"], [])
+        last_contact = sim.data.time
+        while sim.data.time - last_contact < .05:
+            self.place_drone(sim, clear)
+        self.place_drone(sim, upright)
         second = sim.course.take_sample(sim.data.time)
         self.assertEqual(second["collisions"], 2)
         self.assertEqual([(e["kind"], e["object"]) for e in second["events"]], [("collision", 1)])

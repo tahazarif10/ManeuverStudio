@@ -77,7 +77,7 @@ public partial class MainWindow
             var example = templatePath is null ? null : StudioProject.Load(templatePath, registry);
             var model = example is not null ? registry.Get(example.RobotModelId) : selected;
             bool sdk = example is null && LauncherStarter.SelectedItem == LauncherTelloSdkStarter
-                && model.ControllerInterfaces.Contains("tello_sdk");
+                && model.SupportsController(ControllerIds.TelloSdk);
             var sourceTemplate = example is not null ? example.ResolveMission(templatePath!)
                 : sdk ? Path.Combine(project!, "missions", "tello_sdk_flight.py")
                 : model.StarterMission is string starter ? Path.Combine(project!, starter) : null;
@@ -121,25 +121,14 @@ public partial class MainWindow
         }
     }
 
-    private void AddWorldArguments(ProcessStartInfo start)
-    {
-        start.ArgumentList.Add("--robot-model");
-        start.ArgumentList.Add(ActiveRobot.ModelId);
-        if (worldPreset is null) return;
-        start.ArgumentList.Add("--world-preset");
-        start.ArgumentList.Add(worldPreset);
-        if (worldPreset==StudioProject.LaboratoryWorld && LabEditor.RobotPose is {} pose)
-        {
-            start.ArgumentList.Add("--robot-pose");
-            foreach (double value in new[]{pose.X,pose.Y,pose.Z,pose.Heading})
-                start.ArgumentList.Add(value.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
-        }
-        if (worldPreset == StudioProject.LaboratoryWorld)
-        {
-            start.ArgumentList.Add("--laboratory-file");
-            start.ArgumentList.Add(LaboratoryExport.Write(LabEditor.Objects,LabEditor.Decals));
-        }
-    }
+    // Compile synchronously before launch. Sessions retain the immutable pose and
+    // content-addressed scene path, never the editor arrays or its WPF resources.
+    private SessionWorld ReadSessionWorld() => UsesWorldScene
+        ? new(worldPreset, LabEditor.RobotPose, LaboratoryExport.Write(LabEditor.Objects, LabEditor.Decals))
+        : new(worldPreset, null, null);
+
+    private void AddWorldArguments(ProcessStartInfo start) =>
+        WorkerArguments.AddWorld(start, ActiveRobot.ModelId, ReadSessionWorld());
 
     private const string PythonStarter = """
         # The motors start disarmed. Set motors_armed to True to enable flight.

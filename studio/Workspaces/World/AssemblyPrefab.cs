@@ -7,7 +7,7 @@ using System.Windows.Media.Media3D;
 
 namespace ManeuverStudio;
 
-internal sealed record AssemblyPrefab(int Version, string Name, [property: JsonRequired] Vector3D Origin,
+internal sealed record AssemblyPrefab(int Version, string Name, [property: JsonRequired] ProjectVector Origin,
     LabObject[] Objects, LabGroup[] Groups, WorldDecal[] Decals)
 {
     private const int MetadataLimit = 4 << 20, ArchiveLimit = 128 << 20, ImageLimit = 32 << 20;
@@ -25,7 +25,7 @@ internal sealed record AssemblyPrefab(int Version, string Name, [property: JsonR
         foreach (var group in hierarchy) ids.UnionWith(group.ObjectIds);
         var objects = items.Where(o => ids.Contains(o.Id))
             .Select(o => LaboratoryView.CopyObject(o,default,false) with { Id = o.Id }).ToArray();
-        var prefab = new AssemblyPrefab(1,name,origin,objects,hierarchy,
+        var prefab = new AssemblyPrefab(1,name,origin.ToProject(),objects,hierarchy,
             decals.Where(d => d.Host is Guid id && ids.Contains(id)).ToArray());
         prefab.Validate();
         return prefab;
@@ -53,11 +53,11 @@ internal sealed record AssemblyPrefab(int Version, string Name, [property: JsonR
         Validate();
         if (!double.IsFinite(position.LengthSquared + rotation.LengthSquared) || Decals.Any(d => d.Image?.Hash != d.Hash))
             throw new InvalidDataException("Invalid insertion pose or missing prefab image.");
-        var delta = (Objects[0] with { Position = position, Rotation = rotation }).Frame;
-        delta.TranslatePrepend(-Origin);
+        var delta = (Objects[0] with { Position = position.ToProject(), Rotation = rotation.ToProject() }).Frame;
+        delta.TranslatePrepend(-Origin.ToVector());
         var items = Objects.Select(o => GroupMotion.Move(LaboratoryView.CopyObject(o,default,false),delta)).ToArray();
         var ids = Objects.Zip(items).ToDictionary(p => p.First.Id,p => p.Second.Id);
-        var groups = GroupLevel.Remap(Groups,ids,existing,delta).ToArray();
+        var groups = GroupLevel.Remap(Groups,ids,existing,delta.ToWorldTransform().TransformPoint).ToArray();
         var decals = LaboratoryView.CopyDecals(Decals,ids).ToArray();
         return (items,groups,decals);
     }

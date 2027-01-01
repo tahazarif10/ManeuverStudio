@@ -37,7 +37,10 @@ def main():
         observation(drone, 1)
         assert 18 <= drone.get_mission_pad_distance_x() <= 26
         assert abs(drone.get_mission_pad_distance_y()) < 5
-        rejected(lambda: drone.curve_xyz_speed_mid(25, 0, 63, 28, 0, 63, 50, 1), "circle")
+        # Coincident waypoints are degenerate even when hover drifts off the commanded line.
+        rejected(lambda: drone.curve_xyz_speed_mid(28, 0, 63, 28, 0, 63, 50, 1), "circle")
+        # A 3 cm lateral offset makes a tight arc below the SDK minimum radius of 50 cm.
+        rejected(lambda: drone.curve_xyz_speed_mid(25, 3, 63, 28, 0, 63, 50, 1), "radius")
         drone.go_xyz_speed_yaw_mid(28, 0, 63, 45, 0, 1, 2)
         state = observation(drone, 2)
         assert abs(state["x"]) <= 5 and abs(state["y"]) <= 5 and 58 <= state["z"] <= 68

@@ -55,13 +55,13 @@ public partial class LaboratoryView
             animateDimensions=true;
         }
         bool custom=item.Parameters!=null || item.Colors.Count>0 || item.Finishes?.Count>0 ||
-            item.Markers.Length>0 || item.Scale!=new Vector3D(1,1,1);
+            item.Markers.Length>0 || item.Scale!=new ProjectVector(1,1,1);
         CustomBadge.Visibility=custom ? Visibility.Visible : Visibility.Collapsed;
         ObjectCategory.Visibility=selected.Count>1 ? Visibility.Visible : Visibility.Collapsed;
         highlight=null;
         ParamRows.Children.Clear();
         MoreRows.Children.Clear();
-        GeometryNote.Text=item.Scale==new Vector3D(1,1,1) ? "" :
+        GeometryNote.Text=item.Scale==new ProjectVector(1,1,1) ? "" :
             $"Installed lengths · local scale {item.Scale.X:0.##} × {item.Scale.Y:0.##} × {item.Scale.Z:0.##}. Shared diameters use X.";
         GeometryNote.Visibility=string.IsNullOrEmpty(GeometryNote.Text) ? Visibility.Collapsed : Visibility.Visible;
         foreach (var f in Equipment.Fields(item.AssetId))

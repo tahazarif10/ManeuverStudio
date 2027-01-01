@@ -33,7 +33,26 @@ is included in [libtommath-UNLICENSE.txt](python-3.14.10/libtommath-UNLICENSE.tx
 
 For Intel IPP 2026.1.0 see the [Intel Simplified Software License](opencv-5.1.0.95/ipp-2026.1.0/EULA.rtf)
 and [third-party declaration](opencv-5.1.0.95/ipp-2026.1.0/third-party-programs.txt).
-The separate Windows OpenCV FFmpeg plugin is excluded from this distribution.
+The offline installer excludes the separate Windows OpenCV FFmpeg plugins.
+The update packages for OpenCV 4.12 and 5.1 include those plugins. Both
+delivery paths include PyAV 19.1.0 for the controller and simulator encoder.
+
+## Additional runtime notices
+
+- AvalonEdit 6.3.1.120 uses the [MIT license](runtime/AvalonEdit-LICENSE.txt).
+- The Python 3.13.17 and 3.14.10 Windows packages contain byte-identical
+  libssl-3.dll and libcrypto-3.dll. The OpenSSL 3.5.9 license and acknowledgements
+  under python-3.14.10 cover those copies. Each interpreter also includes
+  the libffi notice in its own LICENSE.txt.
+- Pillow 13.0.0 includes component notices in its dist-info licenses directory
+  for FreeType, HarfBuzz, Brotli, Little CMS, libavif, libjpeg-turbo, libpng,
+  WebP, OpenJPEG, TIFF, XZ and zlib-ng.
+- [Supplemental texts and origins](runtime/SOURCES.txt) include the GCC
+  runtime exception and multimedia library notices. They supplement the
+  original package licenses. Upstream reference texts alone do not establish
+  the exact build configuration, license choice or corresponding source.
+  In particular, confirm the combined terms for FFmpeg, x264 and x265
+  before redistributing either runtime.
 
 ## Open distribution questions
 

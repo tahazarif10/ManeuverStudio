@@ -11,44 +11,9 @@ namespace ManeuverStudio;
 
 public partial class MainWindow
 {
-    // Shared with LiveOverview.HEADER and the World preview worker.
-    private const int HeaderSize = 160;
-    private const int MaximumPreviewPixels = 2_500_000;
-    private const int MaximumObserverDimension = 8192;
+    private const int MaximumPreviewPixels = SceneFrameTransfer.MaximumPreviewPixels;
+    private const int MaximumObserverDimension = SceneFrameTransfer.MaximumObserverDimension;
     private const int MaximumObserverPixels = 1_500_000;
-
-    // Scene commands are acknowledged after consumption, so a single stable RGB slot suffices.
-    private sealed class SceneFrameTransfer : IDisposable
-    {
-        private readonly MemoryMappedFile mapping;
-        private readonly MemoryMappedViewAccessor view;
-        private readonly byte[] pixels = new byte[MaximumPreviewPixels * 3];
-        public string Name { get; } = "ManeuverStudio-Scene-" + Guid.NewGuid().ToString("N");
-
-        public SceneFrameTransfer()
-        {
-            mapping = MemoryMappedFile.CreateNew(Name, HeaderSize + MaximumPreviewPixels * 3);
-            view = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
-        }
-
-        public BitmapSource Read()
-        {
-            int width = view.ReadInt32(4), height = view.ReadInt32(8);
-            if (width is < 64 or > MaximumObserverDimension || height is < 64 or > MaximumObserverDimension ||
-                width * height > MaximumPreviewPixels)
-                throw new InvalidDataException("Invalid scene frame dimensions.");
-            view.ReadArray(HeaderSize, pixels, 0, width * height * 3);
-            var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Rgb24, null, pixels, width * 3);
-            bitmap.Freeze();
-            return bitmap;
-        }
-
-        public void Dispose()
-        {
-            view.Dispose();
-            mapping.Dispose();
-        }
-    }
 
     private sealed class LiveOverviewFeed : IDisposable
     {
@@ -60,8 +25,9 @@ public partial class MainWindow
         private const int SlotSize = LiveHeaderSize + MaximumCpuFramePixels * 4;
         private ObserverGpuImage? gpu;
         private readonly MainWindow window;
-        private readonly MemoryMappedFile mapping;
-        private readonly MemoryMappedViewAccessor view;
+        private readonly FrameSlots slots;
+        private MemoryMappedViewAccessor view => slots.View;
+        private readonly SimulationSessionHost? session;
         private readonly string? profile = Environment.GetEnvironmentVariable("MANEUVER_VIEWPORT_WPF_PROFILE");
         private readonly List<(long Timestamp, double Assign, int Sequence, double Tick)> samples = [];
         // xyz, wxyz, four blade angles, four motor states, simulation seconds, QPC seconds.
@@ -125,23 +91,24 @@ public partial class MainWindow
         public LiveOverviewFeed(MainWindow window)
         {
             this.window = window;
-            Name = "ManeuverStudio-Overview-" + Guid.NewGuid().ToString("N");
+            session = window.worker;
             stride = window.UsesWorldScene ? LiveHeaderSize : SlotSize;
-            mapping = MemoryMappedFile.CreateNew(Name, ControlSize + 3 * stride);
-            view = mapping.CreateViewAccessor();
+            slots = new FrameSlots("Overview", ControlSize, stride);
             window.StateChanged += UpdateWindowDemand;
             window.Onboard.IsVisibleChanged += UpdateOnboardDemand;
             UpdatePreviewDemand();
             CompositionTarget.Rendering += Present;
         }
 
-        public string Name { get; }
+        public string Name => slots.Name;
+        private bool Active => !slots.Closed && window.worker == session;
 
         private void UpdateWindowDemand(object? sender, EventArgs e) => UpdatePreviewDemand();
         private void UpdateOnboardDemand(object sender, DependencyPropertyChangedEventArgs e) => UpdatePreviewDemand();
 
         private void UpdatePreviewDemand()
         {
+            if (!Active) return;
             int mask = window.WantsCameraPreview ? window.SelectedCameraRole switch
             {
                 "forward" => 2,
@@ -155,6 +122,7 @@ public partial class MainWindow
 
         private void Present(object? sender, EventArgs e)
         {
+            if (!Active) return;
             UpdatePreviewDemand();
             var tick = ((RenderingEventArgs)e).RenderingTime;
             if (tick == previousTick || window.suspendVisualFeed || window.WindowState == WindowState.Minimized ||
@@ -173,21 +141,17 @@ public partial class MainWindow
             {
                 DisableGpu(ex);
             }
-            if (stride != LiveHeaderSize) view.Write(4, 0);
-            int slot = view.ReadInt32(0);
-            if (slot is < 1 or > 3) return;
-            view.Write(4, slot);
-            Thread.MemoryBarrier();
+            if (stride != LiveHeaderSize) slots.Release();
+            int slot = slots.Published;
+            if (!slots.TryPin(slot, null, out int start)) return;
             bool retainSlot = false;
             try
             {
-                if (slot != view.ReadInt32(0)) return;
-                int start = ControlSize + (slot - 1) * stride;
                 int sequence = view.ReadInt32(start);
                 if (stride == LiveHeaderSize)
                 {
                     if (window.roomObserver is not {} observer || !SamplePose(start, sequence)) return;
-                    view.Write(4, 0);
+                    slots.Release();
                     bool changed = observer != presentedObserver || !worldPose.AsSpan().SequenceEqual(presentedPose);
                     if (changed)
                     {
@@ -205,7 +169,7 @@ public partial class MainWindow
                 if (sequence == last) return;
                 long started = Stopwatch.GetTimestamp();
                 int width = view.ReadInt32(start + 4), height = view.ReadInt32(start + 8);
-                nint handle = (nint)view.ReadInt64(start + HeaderSize);
+                nint handle = (nint)view.ReadInt64(start + SceneFrameTransfer.HeaderSize);
                 if (width is < 64 or > MaximumObserverDimension || height is < 64 or > MaximumObserverDimension ||
                     (handle == 0 && width * height > MaximumCpuFramePixels)) return;
                 view.ReadArray(start + 12, pose, 0, pose.Length);
@@ -246,7 +210,7 @@ public partial class MainWindow
             }
             finally
             {
-                if (!retainSlot) view.Write(4, 0);
+                if (!retainSlot) slots.Release();
             }
         }
 
@@ -289,12 +253,12 @@ public partial class MainWindow
 
         public void Dispose()
         {
+            if (slots.Closed) return;
             window.StateChanged -= UpdateWindowDemand;
             window.Onboard.IsVisibleChanged -= UpdateOnboardDemand;
             CompositionTarget.Rendering -= Present;
-            gpu?.Dispose();
-            view.Dispose();
-            mapping.Dispose();
+            try { gpu?.Dispose(); }
+            finally { slots.Dispose(); }
             if (profile is null) return;
             try
             {

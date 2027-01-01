@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.3-beta</Version>
+    <Version>0.2.4-beta</Version>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
@@ -10,6 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../ManeuverStudio.Core/ManeuverStudio.Core.csproj" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <Resource Include="Assets/RobotCatalog/camera-module-3-standard.jpg"/>
     <Resource Include="../robots/tello/scene.xml;../robots/tello/visual_meshes.xml" Link="Assets/Tello/%(Filename)%(Extension)" />

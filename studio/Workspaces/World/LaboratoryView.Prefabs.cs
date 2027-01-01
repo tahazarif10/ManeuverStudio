@@ -193,7 +193,7 @@ public partial class LaboratoryView
                 var prefab=CreatePrefab(NewPrefabName.Text.Trim(),new());
                 var bounds=PrefabBounds(prefab);
                 if (bounds.IsEmpty) throw new InvalidDataException("Select at least one visible object.");
-                saved=PrefabLibrary.Store(prefab with { Origin=Foot(bounds) });
+                saved=PrefabLibrary.Store(prefab with { Origin=Foot(bounds).ToProject() });
                 NewPrefabName.Clear();
             }
             preferredPrefab=saved?.Id;

@@ -12,6 +12,8 @@ namespace ManeuverStudio;
 
 public partial class LaboratoryView
 {
+    // This view owns the editable document. Updates replace records and arrays so
+    // history can retain prior versions without maintaining a second live scene.
     internal LabObject[] Objects { get; private set; }=[];
     internal LabGroup[] Groups { get; private set; }=[];
     internal string SceneKey { get; private set; }="";
@@ -304,8 +306,8 @@ public partial class LaboratoryView
 
     private void UpdateValues(LabObject item)
     {
-        Vector3D[] vectors=[item.Position,item.Rotation,item.Scale];
-        for (int i=0;i<9;i++) fields[i].Text=Number(Component(vectors[i/3],i%3));
+        ProjectVector[] vectors=[item.Position,item.Rotation,item.Scale];
+        for (int i=0;i<9;i++) fields[i].Text=Number(Component(vectors[i/3].ToVector(),i%3));
         var b=item.Asset.Bounds;
         LiveSize.Text=$"{b.SizeX*item.Scale.X:F2} × {b.SizeY*item.Scale.Y:F2} × {b.SizeZ*item.Scale.Z:F2} m";
     }
@@ -364,24 +366,24 @@ public partial class LaboratoryView
         var input=(TextBox)sender;
         int i=(int)input.Tag;
         var old=i<3 ? item.Position : i<6 ? item.Rotation : item.Scale;
-        if (input.Text==Number(Component(old,i%3))) return;
+        if (input.Text==Number(Component(old.ToVector(),i%3))) return;
         if (!ReadNumber(input,out double value)) { StatusText="Enter a finite value."; UpdateValues(item); return; }
-        var change=Unit(i%3)*(value-Component(old,i%3));
+        var change=Unit(i%3)*(value-Component(old.ToVector(),i%3));
         if (groupMotion is {} motion)
         {
             if (!motion.Editable || i>=6 || change.LengthSquared==0) { UpdateValues(item); return; }
             var delta=Matrix3D.Identity;
             if (i<3) delta.Translate(change);
-            else delta=motion.NumericRotation(item,item.Rotation+change);
+            else delta=motion.NumericRotation(item,item.Rotation.ToVector()+change);
             var moved=motion.Apply(delta);
             Commit(moved.Items,[..selected],"Transform applied",movedGroups:moved.Groups);
             return;
         }
         LabObject ApplyField(LabObject o) => i switch
         {
-            <3 => o with {Position=o.Position+change},
-            <6 => o with {Rotation=o.Rotation+change},
-            _ => o with {Scale=o.Scale+change}
+            <3 => o with {Position=o.Position+change.ToProject()},
+            <6 => o with {Rotation=o.Rotation+change.ToProject()},
+            _ => o with {Scale=o.Scale+change.ToProject()}
         };
         Commit(Objects.Select(o=>selected.Contains(o.Id) ? ApplyField(o) : o).ToArray(),[..selected],"Transform applied");
     }
@@ -445,7 +447,7 @@ public partial class LaboratoryView
             LabObject[] next=[..Objects,..copies];
             if (Check(next)!=null) continue;
             var ids=group.Zip(copies).ToDictionary(pair=>pair.First.Id,pair=>pair.Second.Id);
-            var groups=level.CopyGroups(ids,offset);
+            var groups=level.CopyGroups(ids,offset.ToProject());
             LabGroup.Require(groups,next,StudioProject.LaboratoryWorld);
             Commit(next,selected.Select(id=>ids[id]).ToArray(),"Duplicated",[..Decals,..CopyDecals(Decals,ids)],groups);
             return;
@@ -455,7 +457,7 @@ public partial class LaboratoryView
 
     internal static LabObject CopyObject(LabObject o,Vector3D offset,bool rename=true) => o with {
         Id=Guid.NewGuid(),Name=rename ? o.Name[..Math.Min(57,o.Name.Length)]+" copy" : o.Name,
-        Position=o.Position+offset,Colors=new(o.Colors),Markers=[..o.Markers],
+        Position=o.Position+offset.ToProject(),Colors=new(o.Colors),Markers=[..o.Markers],
         Parameters=o.Parameters==null?null:new(o.Parameters),Finishes=o.Finishes==null?null:new(o.Finishes)
     };
 
@@ -504,8 +506,8 @@ public partial class LaboratoryView
     {
         if (e.Handled) return;
         bool editingText=Keyboard.FocusedElement is TextBoxBase or PasswordBox;
-        var shortcut=GroupLevel.AssemblyShortcut(e.Key,Keyboard.Modifiers,editingText);
-        if (GroupLevel.UngroupShortcut(e.Key,Keyboard.Modifiers,editingText) is bool ungroup)
+        var shortcut=AssemblyShortcut(e.Key,Keyboard.Modifiers,editingText);
+        if (UngroupShortcut(e.Key,Keyboard.Modifiers,editingText) is bool ungroup)
             ChangeGroup(ungroup);
         else if (editingText) return;
         else if (shortcut==Key.D) Duplicate(sender,e);

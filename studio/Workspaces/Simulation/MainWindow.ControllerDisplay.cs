@@ -16,22 +16,33 @@ public partial class MainWindow
         private const int Control = 144, Header = 16, KeyCapacity = 32;
         private const int MaxPixels = 3840 * 2160, SlotSize = Header + MaxPixels * 3;
         private readonly MainWindow window;
-        private readonly MemoryMappedFile mapping;
-        private readonly MemoryMappedViewAccessor view;
+        private readonly FrameSlots slots;
+        private MemoryMappedViewAccessor view => slots.View;
+        private readonly SimulationSessionHost? session;
         private readonly EventWaitHandle keyReady, stopped;
         private WriteableBitmap? bitmap, spare;
         private int sequence;
         private bool showing;
-        internal bool IsShowing => showing;
+        private bool Active => !slots.Closed && window.worker == session && window.controllerDisplay == this;
+        internal bool IsShowing => Active && showing;
 
         internal ControllerDisplayFeed(MainWindow owner, ProcessStartInfo start)
         {
             window = owner;
-            string name = "ManeuverStudio-ControllerDisplay-" + Guid.NewGuid().ToString("N");
-            mapping = MemoryMappedFile.CreateNew(name, Control + 3L * SlotSize);
-            view = mapping.CreateViewAccessor();
-            keyReady = new(false, EventResetMode.AutoReset, name + "-key");
-            stopped = new(false, EventResetMode.ManualReset, name + "-stop");
+            session = owner.worker;
+            slots = new FrameSlots("ControllerDisplay", Control, SlotSize);
+            var name = slots.Name;
+            try
+            {
+                keyReady = new(false, EventResetMode.AutoReset, name + "-key");
+                stopped = new(false, EventResetMode.ManualReset, name + "-stop");
+            }
+            catch
+            {
+                keyReady?.Dispose();
+                slots.Dispose();
+                throw;
+            }
             start.Environment["MANEUVER_STUDIO_CONTROLLER_DISPLAY"] = name;
             window.controllerDisplay = this;
             window.Onboard.PreviewMouseLeftButtonDown += Focus;
@@ -42,7 +53,7 @@ public partial class MainWindow
 
         internal bool Show()
         {
-            if (!showing || bitmap is null) return false;
+            if (!IsShowing || bitmap is null) return false;
             if (window.Onboard.Source != bitmap) window.Onboard.Source = bitmap;
             if (window.CameraLabel.Text != "Controller display · click image for keyboard input")
                 window.CameraLabel.Text = "Controller display · click image for keyboard input";
@@ -52,8 +63,8 @@ public partial class MainWindow
 
         private void Present(object? sender, EventArgs e)
         {
-            if (window.suspendVisualFeed || window.WindowState == WindowState.Minimized || !window.Onboard.IsVisible) return;
-            int slot = view.ReadInt32(0);
+            if (!Active || window.suspendVisualFeed || window.WindowState == WindowState.Minimized || !window.Onboard.IsVisible) return;
+            int slot = slots.Published;
             if (slot is < 1 or > 3)
             {
                 if (showing)
@@ -64,13 +75,9 @@ public partial class MainWindow
                 }
                 return;
             }
-            int start = Control + (slot - 1) * SlotSize;
-            if (view.ReadInt32(start) == sequence) return;
-            view.Write(4, slot);
-            Thread.MemoryBarrier();
+            if (!slots.TryPin(slot, sequence, out int start)) return;
             try
             {
-                if (view.ReadInt32(0) != slot) return;
                 int next = view.ReadInt32(start);
                 int width = view.ReadInt32(start + 4);
                 int height = view.ReadInt32(start + 8);
@@ -106,13 +113,13 @@ public partial class MainWindow
                 sequence = next;
                 showing = true;
             }
-            finally { view.Write(4, 0); }
+            finally { slots.Release(); }
             Show();
         }
 
         private void Focus(object sender, MouseButtonEventArgs e)
         {
-            if (showing) window.Onboard.Focus();
+            if (IsShowing) window.Onboard.Focus();
         }
 
         private void KeyDown(object sender, KeyEventArgs e)
@@ -130,14 +137,14 @@ public partial class MainWindow
 
         private void TextInput(object sender, TextCompositionEventArgs e)
         {
-            if (!showing) return;
+            if (!IsShowing) return;
             foreach (char character in e.Text)
                 if (character is >= ' ' and <= '\u00ff' && SendKey(character)) e.Handled = true;
         }
 
         private bool SendKey(int value)
         {
-            if (!showing || view.ReadInt32(0) == 0) return false;
+            if (!IsShowing || slots.Published == 0) return false;
             int head = view.ReadInt32(8);
             if (head - view.ReadInt32(12) >= KeyCapacity) return false;
             view.Write(16 + head % KeyCapacity * 4, value);
@@ -149,17 +156,18 @@ public partial class MainWindow
 
         public void Dispose()
         {
+            if (slots.Closed) return;
             stopped.Set();
             CompositionTarget.Rendering -= Present;
             window.Onboard.PreviewMouseLeftButtonDown -= Focus;
             window.Onboard.PreviewKeyDown -= KeyDown;
             window.Onboard.PreviewTextInput -= TextInput;
-            window.controllerDisplay = null;
-            if (showing) window.ShowSelectedCamera();
-            view.Dispose();
-            mapping.Dispose();
+            bool current = Active;
+            if (window.controllerDisplay == this) window.controllerDisplay = null;
+            slots.Dispose();
             keyReady.Dispose();
             stopped.Dispose();
+            if (current && showing) window.ShowSelectedCamera();
         }
     }
 }

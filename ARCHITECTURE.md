@@ -1,6 +1,10 @@
 # Maneuver Studio architecture
 
-**Release scope** · [v0.2.3-beta](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.3-beta) · [source snapshot](https://github.com/tahazarif10/ManeuverStudio/tree/3fb008ea836930d1ee291d9cb20966be5f0b8231) · Windows x64, experimental.
+**Candidate scope** · v0.2.4-beta · Windows x64, experimental.
+
+The desktop owns the editable schema-9 document and passes a compiled scene to each session. [Core](ManeuverStudio.Core/) contains portable values and session contracts. Desktop adapters retain WPF conversions, approval prompts and rendering. [SimulationSessionHost](studio/Services/SimulationSessionHost.cs) supervises the worker, which owns controller processes.
+
+[Simulation](simulation/engine.py) delegates advancement to [runtime](simulation/runtime.py). Only the [MuJoCo backend](simulation/physics.py) integrates state. [Robot modules](simulation/robots/) supply assembly and mapping. [Camera production](simulation/studio_cameras.py) and [frame transport](simulation/frame_transport.py) remain separate from advancement. Flight Review remains gated.
 
 The desktop configures **one robot and one controller per run**. Start at the [worker dispatcher](simulation/studio_worker.py) to trace a run, [Simulation](simulation/engine.py) to inspect a physics tick, or the [SDK guide](docs/tello-sdk-compatibility.md) to investigate a script. Sections below describe implemented release code unless marked otherwise.
 

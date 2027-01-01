@@ -61,7 +61,7 @@ public partial class MainWindow
         }
         start.ArgumentList.Add("--edit-course");
         if (activeWorkspace == Workspace.Robot) start.ArgumentList.Add("--robot-preview");
-        if (TelloCatalogActive) AddTelloConfigurationArguments(start);
+        navigation.ActiveEditor?.ConfigurePreview(start);
         start.ArgumentList.Add("--user-batteries");
         start.ArgumentList.Add(StudioWorkspace.UserBatteries);
         start.ArgumentList.Add("--course-json");
@@ -176,7 +176,7 @@ public partial class MainWindow
         if (returningToWorld && componentPreview is null && componentRequest is null &&
             coursePreview is { } starting && starting.StartInfo.ArgumentList.Contains("--robot-preview"))
             cancelRobotStartup = Task.Run(() => CancelRobotStartup(starting));
-        if (TelloCatalogActive) HideTelloCatalog();
+        navigation.ActiveEditor?.Close();
         EditViewportButton.IsEnabled = CourseTools.IsEnabled = false;
         DisableOverview(); // Closing the input stream ends the editor worker.
         UpdateWorkspaceState();
@@ -204,7 +204,7 @@ public partial class MainWindow
         var frame = packet.RootElement;
         if (frame.TryGetProperty("command", out var placement) && placement.GetString() == "component_placement")
         {
-            ReadTelloDraftValidation(frame);
+            navigation.ActiveEditor?.ReadPlacement?.Invoke(frame);
             return;
         }
         if (frame.TryGetProperty("effective_mass_kg", out var effective))
@@ -230,7 +230,7 @@ public partial class MainWindow
             variantBase = null;
             PropertyValidation.Visibility = Visibility.Collapsed;
         }
-        ReadTelloComponents(frame);
+        navigation.ActiveEditor?.ReadPreview(frame);
         if (workspaceFrameHandoff)
         {
             RefreshHierarchy();

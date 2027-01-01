@@ -12,7 +12,8 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($NoLaunch -and -not $StudioOnly) { throw '-NoLaunch requires -StudioOnly.' }
 $root = Split-Path -Parent $PSScriptRoot
-$python = Join-Path $root '.venv/Scripts/python.exe'
+$python = Join-Path $root '.runtime/Python314/python.exe'
+if (-not (Test-Path -LiteralPath $python)) { $python = Join-Path $root '.venv/Scripts/python.exe' }
 $scratch = Join-Path $root '.cache/installer'
 $run = Join-Path $scratch ([guid]::NewGuid().ToString('N'))
 $release = Join-Path $root 'dist/installer'

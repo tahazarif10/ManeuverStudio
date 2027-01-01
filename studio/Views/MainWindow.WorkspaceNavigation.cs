@@ -9,8 +9,10 @@ namespace ManeuverStudio;
 
 public partial class MainWindow
 {
-    private enum Workspace { Projects, Robot, World, Programming, Simulation, FlightReview }
-    private Workspace activeWorkspace;
+    private readonly WorkspaceNavigation navigation;
+    private Workspace activeWorkspace => navigation.Active;
+    private bool workspaceTransition => navigation.Transitioning;
+    private Workspace returnWorkspace => navigation.ReturnFromProjects;
     private volatile bool suspendVisualFeed;
     private int workspaceMotionVersion;
     private FrameworkElement[] stagedWorkspaceControls = [];
@@ -18,17 +20,14 @@ public partial class MainWindow
     private readonly ScaleTransform workspaceNavScale = new();
     private readonly TranslateTransform workspaceNavOffset = new();
 
-    private Workspace returnWorkspace = Workspace.Programming;
-    private Workspace returnFromScene = Workspace.Programming;
     private TaskCompletionSource? editorClosed;
-    private bool workspaceTransition;
     private bool flightBusy;
     private ReplayWindow? workspaceReview;
     private string? reviewRecording;
 
     private bool LaboratoryActive => activeWorkspace == Workspace.World && worldPreset == StudioProject.LaboratoryWorld
-        && robotModel?.ModelId == "ryze_tello" && course.Length == 0;
-    private bool EditWorkspace => activeWorkspace is Workspace.Robot or Workspace.World;
+        && navigation.Editor == telloContribution && course.Length == 0;
+    private bool EditWorkspace => navigation.Editing;
 
     private async void NavigateWorkspace(object sender, RoutedEventArgs e)
     {
@@ -38,38 +37,30 @@ public partial class MainWindow
 
     private async Task SwitchWorkspace(Workspace target)
     {
-        if (target == Workspace.FlightReview)
+        var decision = navigation.Begin(target, project != null, missionFile != null, flightBusy,
+            LaboratoryActive || coursePreview != null);
+        switch (decision)
         {
-            MessageBox.Show(this, "Not available yet", Title, MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            case NavigationDecision.ReviewUnavailable:
+                MessageBox.Show(this, "Not available yet", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            case NavigationDecision.Ignore:
+                return;
+            case NavigationDecision.NeedsProject:
+                SetWorkspace(Workspace.Projects);
+                ExplainTransition("Create or open a project first.");
+                return;
+            case NavigationDecision.Busy:
+                ExplainTransition("Stop the simulation or build before editing the robot or world.");
+                return;
         }
 
-        if (workspaceTransition || project is null) return;
-        if (target != Workspace.Projects && missionFile is null && target != Workspace.FlightReview)
-        {
-            SetWorkspace(Workspace.Projects);
-            ExplainTransition("Create or open a project first.");
-            return;
-        }
-        if (target is Workspace.World or Workspace.Robot && flightBusy)
-        {
-            ExplainTransition("Stop the simulation or build before editing the robot or world.");
-            return;
-        }
-        if (target == activeWorkspace && (!EditWorkspace || LaboratoryActive || coursePreview is not null))
-        {
-            if (target == Workspace.FlightReview) ShowWorkspaceReview();
-            return;
-        }
-
-        workspaceTransition = true;
         try
         {
-            if (target is Workspace.World or Workspace.Robot)
+            if (decision is NavigationDecision.ChangeScene or NavigationDecision.OpenEditor)
             {
-                // The Tello Configurator and World load different preview scenes.
-                bool changesTelloScene = target != activeWorkspace && robotModel?.ModelId == "ryze_tello";
-                if (!(changesTelloScene ? await FinishEditing(target == Workspace.World) : await CanLeaveEditorAsync())) return;
+                if (!(decision == NavigationDecision.ChangeScene
+                    ? await FinishEditing(target == Workspace.World) : await CanLeaveEditorAsync())) return;
                 SetWorkspace(target);
                 if (LaboratoryActive) return;
                 // Starting a preview already selects and populates the Inspector before layout.
@@ -86,7 +77,7 @@ public partial class MainWindow
         }
         finally
         {
-            workspaceTransition = false;
+            navigation.End();
         }
     }
 
@@ -132,7 +123,7 @@ public partial class MainWindow
     private async void FinishSceneWorkspace(object sender, RoutedEventArgs e)
     {
         if (activeWorkspace == Workspace.World)
-            await SwitchWorkspace(returnFromScene);
+            await SwitchWorkspace(navigation.ReturnFromScene);
         else
             ToggleCoursePreview(sender, e);
     }
@@ -186,11 +177,7 @@ public partial class MainWindow
             LabEditor.EndCameraDrag();
             WorkspaceNotice.Visibility = Visibility.Collapsed;
         }
-        if (target == Workspace.Projects && previous != Workspace.Projects)
-            returnWorkspace = previous;
-        if (target is Workspace.World or Workspace.Robot && !EditWorkspace)
-            returnFromScene = previous;
-        activeWorkspace = target;
+        navigation.Select(target);
         bool robot = target == Workspace.Robot;
         bool coding = target == Workspace.Programming;
         bool flight = target == Workspace.Simulation;
@@ -234,12 +221,12 @@ public partial class MainWindow
             ApplySimulationWorkspace(target == Workspace.Simulation);
         }
         SyncObserver();
-        suspendVisualFeed = target is Workspace.Programming or Workspace.FlightReview or Workspace.Projects;
+        suspendVisualFeed = navigation.Current.SuspendFeed;
         UpdateWorkspaceState();
         PlaceWorkspaceNav(previous != target);
         if (previous != target)
         {
-            if (previous is (Workspace.Robot or Workspace.World) && EditWorkspace)
+            if (WorkspaceContribution.For(previous).Editor && EditWorkspace)
                 ++workspaceMotionVersion;
             else StageWorkspaceControls(target);
             if (leavingLaboratory && !EditWorkspace) RefreshIdleViewport();

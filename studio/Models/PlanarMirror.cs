@@ -1,21 +1,8 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Media.Media3D;
 using static System.Windows.Media.Media3D.Vector3D;
 
 namespace ManeuverStudio;
-
-// Camera frame in mm: X forward, Y left, Z up. Pitch about +Y tips +Z toward +X.
-internal sealed record PlanarMirror(string Camera = "tello_forward", double Width = 20, double Height = 20,
-    double X = 6, double Y = 0, double Z = 0, double Roll = 0, double Pitch = 45, double Yaw = 0)
-{
-    internal void Validate()
-    {
-        if (string.IsNullOrWhiteSpace(Camera) || Width <= 0 || Height <= 0 ||
-            !new[] { Width, Height, X, Y, Z, Roll, Pitch, Yaw }.All(double.IsFinite))
-            throw new InvalidDataException("Use positive mirror dimensions and finite coordinates.");
-    }
-}
 
 internal readonly record struct OpticalPose(Vector3D Origin, Vector3D Forward, Vector3D Left, Vector3D Up)
 {

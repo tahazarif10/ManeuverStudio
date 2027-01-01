@@ -18,6 +18,24 @@ public partial class MainWindow
         public string FileName => Path.Combine(StudioWorkspace.StateDirectory, "controller-trust",
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Project))) + ".sha256");
 
+        public bool Reuse(string fingerprint, bool review, out bool cleared)
+        {
+            cleared = false;
+            var path = FileName;
+            if (!File.Exists(path)) return false;
+            if (!review && File.ReadAllText(path) == fingerprint) return true;
+            File.Delete(path);
+            cleared = true;
+            return false;
+        }
+
+        public void Store(string fingerprint)
+        {
+            var path = FileName;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, fingerprint);
+        }
+
         public string Fingerprint(CancellationToken token)
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -185,27 +203,22 @@ public partial class MainWindow
             }
             try
             {
-                var path = approval.FileName;
                 var token = lifetime.Token;
                 var fingerprint = await Task.Run(() => approval.Fingerprint(token), token);
                 if (token.IsCancellationRequested) return;
-                if (File.Exists(path))
+                if (approval.Reuse(fingerprint, review, out var cleared))
                 {
-                    if (!review && File.ReadAllText(path) == fingerprint)
-                    {
-                        dialog.DialogResult = true;
-                        return;
-                    }
-                    File.Delete(path);
-                    notice.Text = "Previous approval cleared. Review this project before trusting it again.";
+                    dialog.DialogResult = true;
+                    return;
                 }
+                if (cleared)
+                    notice.Text = "Previous approval cleared. Review this project before trusting it again.";
                 trust.IsEnabled = true;
                 trust.Click += (_,_) =>
                 {
                     try
                     {
-                        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                        File.WriteAllText(path, fingerprint);
+                        approval.Store(fingerprint);
                         dialog.DialogResult = true;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

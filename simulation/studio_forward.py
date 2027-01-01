@@ -10,6 +10,7 @@ import mujoco
 import numpy as np
 
 from simulation.engine import create_renderer
+from simulation.frame_transport import writable_slot
 from simulation.model.tello_camera_module import sensor_scene_options
 from simulation.tello_video import FPS, HEIGHT, WIDTH, RENDER_STATE
 
@@ -104,14 +105,19 @@ class StudioForward:
             rgb = self.renderer.render()
         if session is not None:
             self.video.offer_rgb(session, rgb)
-        if self.mapping[24]:
-            return rgb
-        current, held = struct.unpack_from("<ii", self.mapping)
-        slot = next(i for i in (1, 2, 3) if i not in (current, held))
+        # The encoder and recorder consume this same exposure even if WPF is hidden.
+        if not self.mapping[24]:
+            self._publish(rgb, timestamp)
+        return rgb
+
+    def _publish(self, rgb, timestamp):
+        slot = writable_slot(self.mapping)
         offset = 8 + (slot - 1)*self.SLOT
         pixels = np.ndarray((HEIGHT, WIDTH, 4), np.uint8, buffer=self.mapping, offset=offset+self.HEADER)
-        cv2.cvtColor(rgb, cv2.COLOR_RGB2BGRA, dst=pixels)
+        try:
+            cv2.cvtColor(rgb, cv2.COLOR_RGB2BGRA, dst=pixels)
+        finally:
+            del pixels  # Do not retain a mapped view in a failed render future.
         self.sequence += 1
         struct.pack_into("<id", self.mapping, offset, self.sequence, timestamp)
         struct.pack_into("<i", self.mapping, 0, slot)
-        return rgb

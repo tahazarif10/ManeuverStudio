@@ -49,6 +49,8 @@ The controller flips the reflected view vertically for ground targets and checks
 
 ## Installation
 
+**v0.2.4-beta is a source-only prerelease.** The Windows installer and public update channel remain on v0.2.3-beta. See the [source release](https://github.com/tahazarif10/ManeuverStudio/releases/tag/v0.2.4-beta) for details.
+
 1. [Download the Windows x64 installer](https://github.com/tahazarif10/ManeuverStudio/releases/download/updates/ManeuverStudio-Setup.exe). The beta installer is currently **unsigned**.
 2. Run setup with an internet connection. It installs dependencies automatically, with approximately 292 MB to download on a fresh machine. No Git or terminal required.
 3. For subsequent releases, open **Settings → Updates → Check for updates**. Review the release notes and choose **Download and install**. If you have v0.2.0-beta, run the current installer once to enable updates.

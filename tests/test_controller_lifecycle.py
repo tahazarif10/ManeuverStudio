@@ -90,3 +90,44 @@ class ControllerLifecycleTests(unittest.TestCase):
         source = self.fixture("start_child()\n")
         with command_socket(0, STATE_PORT) as udp, controller_process(source, udp, False) as child:
             self.assertEqual(child.wait(timeout=10), 0)
+
+    def test_forced_worker_exit_reaps_only_its_session(self):
+        import subprocess
+        import time
+
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory(prefix="worker-ownership-") as directory:
+            source = Path(directory) / "controller.py"
+            source.write_text(START_CHILD + """
+start_child()
+ready = Path(__file__).with_suffix(".ready")
+ready.write_text(str(os.getpid()), encoding="ascii")
+ready.rename(ready.with_suffix(".owner"))
+time.sleep(45)
+""", encoding="utf-8")
+            # Same interpreter as the worker, deliberately outside its job.
+            unrelated = subprocess.Popen([sys.executable, "-B", "-c", "import time; time.sleep(45)"])
+            try:
+                with subprocess.Popen([sys.executable, "-B", str(root / "studio_worker.py"),
+                                       "--mission", str(source), "--steps", "8"],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as worker:
+                    try:
+                        deadline = time.monotonic() + 12
+                        while not source.with_suffix(".owner").exists():
+                            if worker.poll() is not None:
+                                self.fail(worker.stderr.read().decode(errors="replace"))
+                            self.assertLess(time.monotonic(), deadline, "Controller did not start")
+                            time.sleep(.02)
+                        self.assertIsNone(worker.poll())
+                        worker.kill()  # Only the worker handle, no tree traversal.
+                        worker.wait(timeout=5)
+                        self.assert_child_exited(source.with_suffix(".owner"))
+                        self.assert_child_exited(source.with_suffix(".pid"))
+                        self.assertIsNone(unrelated.poll())
+                    finally:
+                        if worker.poll() is None:
+                            worker.kill()
+                            worker.wait(timeout=5)
+            finally:
+                unrelated.kill()
+                unrelated.wait(timeout=5)

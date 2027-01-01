@@ -1,4 +1,26 @@
-# Tello SDK compatibility · v0.2.3-beta
+# Tello SDK compatibility · v0.2.4-beta
+
+## Programming workspace quick reference
+
+Use a connected DJITelloPy object named `drone`. Movement and rotation require flight.
+
+| SDK | Range | Action | DJITelloPy |
+| --- | --- | --- | --- |
+| command | Before flight | Connect to the simulator | `connect()` |
+| takeoff | Grounded | Take off and hover | `takeoff()` |
+| land | Airborne | Land | `land()` |
+| forward | 20-500 cm | Move forward | `move_forward(x)` |
+| back | 20-500 cm | Move backward | `move_back(x)` |
+| left | 20-500 cm | Move left | `move_left(x)` |
+| right | 20-500 cm | Move right | `move_right(x)` |
+| up | 20-500 cm | Ascend within flight limits | `move_up(x)` |
+| down | 20-500 cm | Descend within flight limits | `move_down(x)` |
+| cw | 1-3600 degrees (EDU 1-360) | Rotate clockwise | `rotate_clockwise(x)` |
+| ccw | 1-3600 degrees (EDU 1-360) | Rotate counterclockwise | `rotate_counter_clockwise(x)` |
+| battery? | Connected | Query battery percentage | `query_battery()` |
+| streamon | SDK video enabled | Start forward video | `streamon()` |
+| streamoff | Streaming | Stop video | `streamoff()` |
+
 
 The simulator runs one Ryze Tello on IPv4 loopback. The managed controller
 uses CPython 3.13.17 x64, DJITelloPy 2.5.0, OpenCV contrib 4.12.0.88,

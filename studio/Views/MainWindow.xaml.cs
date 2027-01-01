@@ -24,7 +24,7 @@ public partial class MainWindow : Window
     private StudioRobotConfiguration? savedRobotConfiguration;
     private CourseObject[] course = [];
     private string savedSource = "";
-    private Process? worker;
+    private SimulationSessionHost? worker;
     private string? lastRecording;
     private bool stopRequested;
     private string? downwardPreview;
@@ -38,6 +38,9 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        telloContribution = new(StudioTelloConfiguration.Tello, true,
+            AddTelloConfigurationArguments, ReadTelloComponents, HideTelloCatalog, ReadTelloDraftValidation);
+        navigation = new WorkspaceNavigation(telloContribution);
         InitializeComponent();
         Loaded += InitializeUpdates;
         Closed += CompleteUpdateClose;
@@ -564,12 +567,11 @@ public partial class MainWindow : Window
             return;
         }
         var execution = ReadExecution();
-        if (!ValidateSourceMode(execution) || !ConfirmControllerAction(execution, buildOnly: false) || !SaveSource())
+        if (!ValidateSourceMode(execution, out var controllerId) || controllerId is null ||
+            !ConfirmControllerAction(execution, buildOnly: false) || !SaveSource())
             return;
         WorkspaceNotice.Visibility = Visibility.Collapsed;
         string? executable = null;
-        bool autoTello = execution is null && ActiveRobot.ControllerInterfaces.Contains("tello_sdk");
-        bool useTelloSdk = autoTello || execution?.Mode == StudioExecution.TelloSdk;
         if (execution?.Mode == StudioExecution.NativeCpp17)
         {
             executable = await CompileNativeAsync(forSimulation: true);
@@ -589,36 +591,14 @@ public partial class MainWindow : Window
             ReportProjectError(ex);
             return;
         }
-        start.ArgumentList.Add("--interactive-view");
-        if (executable is null)
-        {
-            start.ArgumentList.Add(useTelloSdk && !autoTello ? "--tello-sdk" : "--mission");
-            start.ArgumentList.Add(missionFile!);
-            if (autoTello) start.ArgumentList.Add("--auto-tello");
-            if (useTelloSdk)
-                start.ArgumentList.Add("--tello-video");
-        }
-        else
-        {
-            foreach (var arg in new[] { "--native-controller", executable, "--imu-rate-hz", "100", "--downward-range" })
-                start.ArgumentList.Add(arg);
-            if (execution!.ForwardCamera)
-            {
-                start.ArgumentList.Add("--native-camera-rate-hz");
-                start.ArgumentList.Add("25");
-            }
-        }
-        AddWorldArguments(start);
-        start.ArgumentList.Add("--scenario-json");
-        start.ArgumentList.Add(JsonSerializer.Serialize(scenario, StudioProject.JsonOptions));
-
-        if (course.Length > 0)
-        {
-            start.ArgumentList.Add("--course-json");
-            start.ArgumentList.Add(JsonSerializer.Serialize(course, StudioProject.JsonOptions));
-        }
-
-        AddOverviewSize(start, observer: true, telloLive: robotModel?.ModelId == "ryze_tello");
+        var world = ReadSessionWorld();
+        overviewSize = GetOverviewPixelSize(observer: true, telloLive: robotModel?.ModelId == "ryze_tello");
+        var request = new SimulationSessionRequest<RobotSettings>(
+            ActiveRobot, controllerId, executable ?? missionFile!,
+            scenario, course, world, overviewSize[0], overviewSize[1],
+            new(robotConfiguration, telloConfiguration, mirror));
+        request.AddSession(start);
+        bool useTelloSdk = request.UsesSdk();
         StopIdleViewport();
         if (executable is null) Output.Clear();
         BeginWorkspaceFrameHandoff();
@@ -629,82 +609,63 @@ public partial class MainWindow : Window
         Status.Text = "Starting simulation…";
         ShowSimulationRunState("Starting…", "Editing");
         stopRequested = false;
-        sdkStopSent = false;
-        sdkWorker = useTelloSdk;
+        SimulationSessionHost? session = null;
+        session = new SimulationSessionHost(useTelloSdk,
+            () => { if (worker == session) SendViewportCommand(new { stop = true }); },
+            line => { if (worker == session) AppendDiagnostic(line); });
+        worker = session;
         FeedState.Text = "";
         FlightPhase.Text = "Starting controller";
         SetRunning(true);
-        using var process = new Process { StartInfo = start };
-        bool workerStarted = false;
         try
         {
-            robotConfiguration?.AddWorkerArguments(start, project);
-            AddTelloConfigurationArguments(start);
-            if (mirror is { } optic && robotModel?.ModelId == "ryze_tello")
-            {
-                var plane = MirrorGeometry.Mount(optic);
-                static double[] Axis(System.Windows.Media.Media3D.Vector3D v) => [v.X, v.Y, v.Z];
-                start.ArgumentList.Add("--mirror");
-                start.ArgumentList.Add(System.Text.Json.JsonSerializer.Serialize(new {
-                    camera = optic.Camera, center = Axis(plane.Origin), normal = Axis(plane.Up),
-                    width_axis = Axis(plane.Left), width = optic.Width, height = optic.Height
-                }));
-            }
+            request.AddSettings(start, project);
             using var overview = new LiveOverviewFeed(this);
             using var forward = useTelloSdk && UsesWorldScene ? new ForwardFeed(this, start) : null;
             start.Environment.Remove("MANEUVER_STUDIO_CONTROLLER_DISPLAY");
             using var display = useTelloSdk && NativeOpenCvWindows.IsChecked != true
                 ? new ControllerDisplayFeed(this, start) : null;
-            start.ArgumentList.Add("--overview-map");
-            start.ArgumentList.Add(overview.Name);
-            if (UsesWorldScene) start.ArgumentList.Add("--world-poses");
-            process.Start();
-            workerStarted = true;
-            worker = process;
-            RunButton.Running = true;
-            SetWorkspace(Workspace.Simulation);
-            ShowSimulationRunState("Running", "Accent");
-            var diagnostics = ReadDiagnostics(process);
-            var viewCommands = EnableOverview(process.StandardInput, observer: true);
-            try
+            request.AddOverview(start, overview.Name);
+            int exitCode = await session.RunAsync(start, input =>
             {
-                while (await process.StandardOutput.ReadLineAsync() is { } line)
-                    await RenderFrameAsync(line);
-                await process.WaitForExitAsync();
-            }
-            finally
-            {
-                StopWorker();
-                DisableOverview();
-                await viewCommands;
-                await diagnostics;
-            }
-            if (executable is not null)
-                await Task.Run(() => CompleteNativeBuild(executable));
-            Status.Text = stopRequested ? "Stopped" : process.ExitCode == 0 ? "Run finished" : WorkerFailureStatus(process.ExitCode, "Mission failed");
+                RunButton.Running = true;
+                SetWorkspace(Workspace.Simulation);
+                ShowSimulationRunState("Running", "Accent");
+                return EnableOverview(input, observer: true);
+            }, () => { if (worker == session) DisableOverview(); },
+                frame => worker == session ? RenderFrameAsync(session, frame) : Task.CompletedTask);
+            if (worker == session)
+                Status.Text = session.StopRequested ? "Stopped" : exitCode == 0 ? "Run finished" : WorkerFailureStatus(exitCode, "Mission failed");
         }
-        catch (Exception ex) when (ex is Win32Exception || IsProjectError(ex) || ex is InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is Win32Exception || IsProjectError(ex) || ex is InvalidOperationException or FormatException or KeyNotFoundException)
         {
-            Output.AppendText(ex.Message + Environment.NewLine);
-            Status.Text = "Run failed · see run output";
+            if (worker == session)
+            {
+                Output.AppendText(ex.Message + Environment.NewLine);
+                Status.Text = "Run failed · see run output";
+            }
         }
         finally
         {
-            if (executable is not null && !workerStarted)
+            if (executable is not null)
                 await Task.Run(() => CompleteNativeBuild(executable));
-            RunButton.Running = false;
-            FeedState.Text = "";
-            SetTelemetryState(Status.Text);
-            ShowSimulationRunState(Status.Text, Status.Text is "Stopped" or "Run finished" ? "Muted" : "Error");
-            worker = null;
-            sdkWorker = false;
-            WorkspaceNotice.Visibility = Visibility.Collapsed;
-            SetRunning(false);
-            if (closeAfterSdk)
-            {
-                closeAfterSdk = false;
-                _ = Dispatcher.BeginInvoke(new Action(Close));
-            }
+            if (worker == session) FinishSession();
+        }
+    }
+
+    private void FinishSession()
+    {
+        RunButton.Running = false;
+        FeedState.Text = "";
+        SetTelemetryState(Status.Text);
+        ShowSimulationRunState(Status.Text, Status.Text is "Stopped" or "Run finished" ? "Muted" : "Error");
+        worker = null;
+        WorkspaceNotice.Visibility = Visibility.Collapsed;
+        SetRunning(false);
+        if (closeAfterSdk)
+        {
+            closeAfterSdk = false;
+            _ = Dispatcher.BeginInvoke(new Action(Close));
         }
     }
 
@@ -720,15 +681,18 @@ public partial class MainWindow : Window
     private async Task ReadDiagnostics(Process process)
     {
         while (await process.StandardError.ReadLineAsync() is { } line)
+            AppendDiagnostic(line);
+    }
+
+    private void AppendDiagnostic(string line)
+    {
+        if (line.StartsWith("Mission: ", StringComparison.Ordinal))
         {
-            if (line.StartsWith("Mission: ", StringComparison.Ordinal))
-            {
-                FlightPhase.Text = line[9..];
-                StudioMotion.Reveal(FlightPhase, StudioMotion.ControlMs);
-            }
-            Output.AppendText(line + Environment.NewLine);
-            Output.ScrollToEnd();
+            FlightPhase.Text = line[9..];
+            StudioMotion.Reveal(FlightPhase, StudioMotion.ControlMs);
         }
+        Output.AppendText(line + Environment.NewLine);
+        Output.ScrollToEnd();
     }
 
     internal static ProcessStartInfo CreateWorkerStart(string root, string script = "studio_worker.py")
@@ -769,16 +733,8 @@ public partial class MainWindow : Window
     private bool WantsCameraPreview => !suspendVisualFeed && WindowState != WindowState.Minimized &&
         Onboard.IsVisible && controllerDisplay?.IsShowing != true;
 
-    private async Task RenderFrameAsync(string line)
+    private async Task RenderFrameAsync(SimulationSessionHost session, JsonElement frame)
     {
-        using var packet = JsonDocument.Parse(line);
-        if (packet.RootElement.TryGetProperty("controller_mode", out var mode) && mode.GetString() == "mission")
-        {
-            sdkWorker = false;
-            if (stopRequested) StopWorker();
-            return;
-        }
-        var frame = packet.RootElement;
         UpdateFlightTelemetry(frame);
         if (WantsCameraPreview && (!sdkWorker || forwardFeed is null || SelectedCameraRole != "forward"))
         {
@@ -795,6 +751,7 @@ public partial class MainWindow : Window
             _ => null,
         };
         var image = chosen is null ? null : await Task.Run(() => Decode(chosen));
+        if (worker != session) return;
         var offset = frame.GetProperty("offset");
         downwardLabel = !frame.GetProperty("cameraAvailable").GetBoolean()
             ? "Downward camera  ·  CAMERA DROPOUT"
@@ -880,21 +837,7 @@ public partial class MainWindow : Window
         if (worker is not null) ShowSimulationRunState("Stopping…", "Editing");
         StopCompiler();
         StopPythonScript();
-        if (sdkWorker) RequestSdkStop();
-        else StopWorker();
-    }
-
-    private void StopWorker()
-    {
-        try
-        {
-            if (worker is { HasExited: false })
-                worker.Kill(entireProcessTree: true);
-        }
-        catch (InvalidOperationException)
-        {
-            // The process exited while the stop was requested.
-        }
+        worker?.Stop();
     }
 
     private bool worldClosePending;
@@ -922,7 +865,8 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             closeAfterSdk = true;
-            RequestSdkStop();
+            ShowSimulationRunState("Stopping…", "Editing");
+            worker.Stop();
         }
         if (!e.Cancel)
         {
@@ -931,7 +875,7 @@ public partial class MainWindow : Window
             DisableOverview();
             StopCompiler();
             StopPythonScript();
-            StopWorker();
+            worker?.Stop();
         }
         base.OnClosing(e);
     }

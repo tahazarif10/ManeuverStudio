@@ -1,0 +1,20 @@
+<Project>
+  <!-- From the checkout root, use a fresh isolated artifacts directory and local packages.
+       dotnet build studio/ManeuverStudio.csproj -c Release -p:ArtifactsPath="$PWD/.cache/probe/artifacts" -p:CustomAfterMicrosoftCommonTargets="$PWD/tests/PersistenceProbe/Probe.targets"
+       dotnet .cache/probe/artifacts/bin/ManeuverStudio/release/ManeuverStudio.dll .cache/probe/results
+       To include the Windows lifecycle tests append the absolute Python executable and isolated
+       checkout paths to the dotnet invocation. The checkout must include the managed runtime.
+       The probe replaces the WPF entry point only for this test compilation. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ManeuverStudio'">
+    <Compile Include="$(MSBuildThisFileDirectory)Probe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)WorkspaceProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)WorldProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)FrameProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SessionProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)LifecycleProbe.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ManeuverStudio'">
+    <StartupObject>ManeuverStudio.PersistenceProbe</StartupObject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+</Project>

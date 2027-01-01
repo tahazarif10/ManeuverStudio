@@ -7,7 +7,7 @@ from simulation import studio_worker as _implementation
 
 if __name__ == "__main__":
     try:
-        _implementation.main()
+        _implementation.main(standalone=True)
     except _implementation.GraphicsInitializationError as error:
         print(error, file=sys.stderr)
         sys.exit(10)

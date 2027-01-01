@@ -23,7 +23,7 @@ public partial class MainWindow
 
         robotComposition = show;
         BindRobotNavigation(show);
-        if (!show) HideTelloCatalog();
+        if (!show) navigation.Editor?.Close();
         ContinueTello.Visibility = show && TelloCatalogActive ? Visibility.Visible : Visibility.Collapsed;
         InspectorTabs.Visibility = LegacyViewportHeader.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         RobotViewportHeader.Visibility = RobotViewportFooter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
@@ -82,7 +82,7 @@ public partial class MainWindow
     {
         if (robotModel?.ModelId != model.ModelId)
         {
-            HideTelloCatalog();
+            navigation.SelectRobot(model.ModelId);
             SetProjectTelloConfiguration(null);
         }
         robotModel = model;

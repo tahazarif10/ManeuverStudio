@@ -8,7 +8,7 @@ namespace ManeuverStudio;
 internal record AssetParameter(string Key,string Label,double Default,int Axis=0,
     double Min=.01,double Max=16,string Unit="m",bool Advanced=false,string[]? Options=null)
 {
-    public double Multiplier(Vector3D scale) => (Axis switch {0=>scale.X,1=>scale.Y,2=>scale.Z,_=>1})*(Unit=="mm"?1000:1);
+    public double Multiplier(ProjectVector scale) => (Axis switch {0=>scale.X,1=>scale.Y,2=>scale.Z,_=>1})*(Unit=="mm"?1000:1);
 }
 
 internal static class Equipment

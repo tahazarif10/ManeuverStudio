@@ -1,4 +1,4 @@
-"""Reap Windows simulation-controller descendants when their parent exits."""
+"""Reap a Windows worker or controller process tree when its owner exits."""
 
 import ctypes
 from ctypes import wintypes
@@ -52,5 +52,5 @@ def own_controller_process_tree():
         error = ctypes.get_last_error()
         kernel.CloseHandle(job)
         raise OSError(error, "Could not track simulation controller subprocesses")
-    # This non-inheritable handle belongs to the controller until process exit.
+    # This non-inheritable handle belongs to this worker or controller until process exit.
     # Windows closes it on normal exit, a crash, or a forced stop.

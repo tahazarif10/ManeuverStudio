@@ -96,6 +96,14 @@ def write_component(output, catalog, name, item, files, previous):
 
 
 
+def supplemental_notices(root, tracked):
+    for name in policy["SUPPLEMENTAL_NOTICES"]:
+        notice = root / "installer/notices" / name
+        if notice.relative_to(root).as_posix() not in tracked or not notice.is_file() or not notice.stat().st_size:
+            raise ValueError(f"Missing, empty or untracked supplemental notice: {name}")
+        yield "licenses/" + name, notice
+
+
 def runtime_file(name):
     p = PurePosixPath(name)
     return (not set(p.parts).intersection({"bin", "tests", "_tests", "__pycache__", "testdata"})
@@ -147,9 +155,7 @@ def main(root, output, version=None, previous_path=None, notes=None, runtime_roo
         for p in (root / folder).glob(pattern):
             if p.relative_to(root).as_posix() in tracked:
                 app[(Path(target) / p.relative_to(root / folder)).as_posix()] = p
-    for p in (root / "installer/notices").rglob("*"):
-        if p.relative_to(root).as_posix() in tracked:
-            app["licenses/" + p.relative_to(root / "installer/notices").as_posix()] = p
+    app.update(supplemental_notices(root, tracked))
     for pack in ("microsoft.windowsdesktop.app.runtime.win-x64", "microsoft.netcore.app.runtime.win-x64"):
         folder = build_root / ".cache/installer/nuget" / pack / "10.0.10"
         for p in folder.iterdir():

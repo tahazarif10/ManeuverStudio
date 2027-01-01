@@ -39,7 +39,7 @@ public partial class MainWindow
         TelloCardSpecs.Text = "Ryze Tech · 80 g stock" + (dimensions.Length == 0 ? "" : $" · {dimensions}");
         var sensors = onboardingModel?.CameraRoles.Contains("forward") == true ? "Forward RGB" : "";
         if (onboardingModel?.BuiltInSensors?.Contains("downward_range") == true) sensors += " · Downward ToF";
-        var sdk = onboardingModel?.ControllerInterfaces.Contains("tello_sdk") == true ? "SDK 1.3 · Local loopback" : "Python controller";
+        var sdk = onboardingModel?.SupportsController(ControllerIds.TelloSdk) == true ? "SDK 1.3 · Local loopback" : "Python controller";
         DetailsAirframe.Text = $"80 g stock · {dimensions}";
         DetailsSensors.Text = sensors;
         DetailsController.Text = sdk;

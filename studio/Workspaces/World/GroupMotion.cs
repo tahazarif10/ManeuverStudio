@@ -2,8 +2,6 @@ using System.Windows.Media.Media3D;
 
 namespace ManeuverStudio;
 
-internal enum GroupPivot { Center, Active, Custom }
-
 // One immutable edit baseline. Only selected group roots and their descendants
 // carry their saved pivot along with the objects.
 internal sealed class GroupMotion
@@ -32,12 +30,7 @@ internal sealed class GroupMotion
         this.groups = groups;
         members = selection.ToHashSet();
         Owner = groups.First(g => g.Id == roots[^1]);
-        var children = groups.ToLookup(g => g.ParentId);
-        movingGroups = roots.ToHashSet();
-        var pending = new Queue<Guid>(movingGroups);
-        while (pending.TryDequeue(out var id))
-            foreach (var child in children[id])
-                if (movingGroups.Add(child.Id)) pending.Enqueue(child.Id);
+        movingGroups = level.SelectedGroups(members).Select(g => g.Id).ToHashSet();
 
         var bounds = Rect3D.Empty;
         var selected = items.Where(o => members.Contains(o.Id)).ToArray();
@@ -49,8 +42,8 @@ internal sealed class GroupMotion
         var active = selected.FirstOrDefault(o => o.Id == selection[^1]);
         Pivot = Owner.PivotMode switch
         {
-            GroupPivot.Active when active != null => (Point3D)active.Position,
-            GroupPivot.Custom when Owner.Pivot is Vector3D value => (Point3D)value,
+            GroupPivot.Active when active != null => active.Position.ToPoint(),
+            GroupPivot.Custom when Owner.Pivot is { } value => value.ToPoint(),
             _ => Center
         };
     }
@@ -60,7 +53,7 @@ internal sealed class GroupMotion
         var rotation = active.Frame;
         rotation.OffsetX = rotation.OffsetY = rotation.OffsetZ = 0;
         rotation.Invert();
-        rotation.Append((active with { Position = new(), Rotation = target }).Frame);
+        rotation.Append((active with { Position = new(), Rotation = target.ToProject() }).Frame);
         rotation.TranslatePrepend(-(Vector3D)Pivot);
         rotation.Translate((Vector3D)Pivot);
         return rotation;
@@ -70,16 +63,17 @@ internal sealed class GroupMotion
     {
         var linear = delta;
         linear.OffsetX = linear.OffsetY = linear.OffsetZ = 0;
-        var frame = item.Frame * delta;
-        return item with { Position = new(frame.OffsetX,frame.OffsetY,frame.OffsetZ),
-            Rotation = linear.IsIdentity ? item.Rotation : LaboratoryView.Euler(frame, precise:true) };
+        var frame = (item.Frame * delta).ToWorldTransform();
+        return item with { Position = frame.Offset,
+            Rotation = linear.IsIdentity ? item.Rotation : frame.Euler(precise:true) };
     }
 
     internal (LabObject[] Items, LabGroup[] Groups) Apply(Matrix3D delta)
     {
         if (!Editable || delta.IsIdentity) return (objects, groups);
-        var moved = groups.Select(g => movingGroups.Contains(g.Id) && g.Pivot is Vector3D p
-            ? g with { Pivot = (Vector3D)delta.Transform((Point3D)p) } : g).ToArray();
+        var transform = delta.ToWorldTransform();
+        var moved = groups.Select(g => movingGroups.Contains(g.Id) && g.Pivot is { } p
+            ? g with { Pivot = transform.TransformPoint(p) } : g).ToArray();
         return (objects.Select(item => members.Contains(item.Id) ? Move(item,delta) : item).ToArray(), moved);
     }
 }

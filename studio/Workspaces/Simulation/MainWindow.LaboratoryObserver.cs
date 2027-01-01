@@ -291,8 +291,8 @@ public partial class MainWindow
         var observer = roomObserver = new LaboratoryView.Observer(LabEditor,LabObserver);
         followPoint = observer.Position;
         followTick = 0;
-        var gate = observer.Gates.MinBy(g=>(g.Position-(Vector3D)observer.Position).LengthSquared);
-        Vector3D approach = gate == null ? new(0,0,0) : gate.Position - (Vector3D)observer.Position;
+        var gate = observer.Gates.MinBy(g=>(g.Position.ToVector()-(Vector3D)observer.Position).LengthSquared);
+        Vector3D approach = gate == null ? new(0,0,0) : gate.Position.ToVector() - (Vector3D)observer.Position;
         approachYaw = approach.Length < .05 ? observer.Yaw : Math.Atan2(approach.Y,approach.X)*180/Math.PI + 32;
         ObserverGridToggle.IsChecked = observer.Grid;
         ObserverLabelsToggle.IsChecked = false;

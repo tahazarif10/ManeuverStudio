@@ -3,40 +3,28 @@ using System.Text.Json;
 
 namespace ManeuverStudio;
 
-internal sealed record StudioRobotModel(string ModelId, string DisplayName, string Manifest, string Scene,
-    string[] CameraRoles, string[] Sensors, string[] ControllerInterfaces, bool Experimental = false,
-    string? StarterMission = null, double? BuiltInBatteryMassKg = null, double[]? DimensionsMm = null,
-    string[]? BuiltInSensors = null)
+internal static class StudioRobotCompatibility
 {
-    public override string ToString() => Experimental ? $"{DisplayName} · Experimental" : DisplayName;
-
-    public void RequireConfiguration(StudioRobotConfiguration? configuration)
+    public static void RequireConfiguration(this StudioRobotModel model, StudioRobotConfiguration? configuration)
     {
-        if (BuiltInBatteryMassKg is not null &&
+        if (model.BuiltInBatteryMassKg is not null &&
             (configuration?.Battery is not null || configuration?.TotalMassKg is not null))
-            throw new InvalidDataException($"{DisplayName} uses its modeled battery and does not support mass overrides.");
+            throw new InvalidDataException($"{model.DisplayName} uses its modeled battery and does not support mass overrides.");
     }
 
-    public void RequireExecution(StudioExecution? execution)
+    public static string? RequireExecution(this StudioRobotModel model, StudioExecution? execution)
     {
-        if (execution?.Mode == StudioExecution.PythonScript) return;
-        var controller = execution?.Mode switch
+        // Standalone scripts do not launch a simulation controller.
+        if (execution?.Mode == StudioExecution.PythonScript) return null;
+        var id = execution?.Mode switch
         {
-            null => "python_mission",
-            StudioExecution.TelloSdk => "tello_sdk",
-            StudioExecution.NativeCpp17 => execution.ForwardCamera ? "native_sil2" : "native_sil1",
+            null => ControllerIds.PythonMission,
+            StudioExecution.TelloSdk => ControllerIds.TelloSdk,
+            StudioExecution.NativeCpp17 => execution.ForwardCamera ? ControllerIds.NativeSil2 : ControllerIds.NativeSil1,
             _ => throw new InvalidDataException("Unsupported execution mode.")
         };
-        if (!ControllerInterfaces.Contains(controller, StringComparer.Ordinal))
-            throw new InvalidDataException($"{DisplayName} does not support controller interface {controller}.");
-        if (controller == "native_sil2" && !CameraRoles.Contains("forward", StringComparer.Ordinal))
-            throw new InvalidDataException($"{DisplayName} does not support a forward camera for SIL2.");
-    }
-
-    public void RequireScenario(StudioScenario scenario)
-    {
-        if (scenario.CameraDropout is not null && !CameraRoles.Contains("downward", StringComparer.Ordinal))
-            throw new InvalidDataException($"{DisplayName} does not support downward camera dropout.");
+        model.RequireController(id);
+        return id;
     }
 }
 

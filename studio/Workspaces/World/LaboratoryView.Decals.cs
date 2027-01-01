@@ -101,9 +101,9 @@ public partial class LaboratoryView
         {
             position=(Vector3D)hit.Point;
             rotation=new(-Math.Asin(Math.Clamp(hit.Normal.Y,-1,1))*180/Math.PI,Math.Atan2(hit.Normal.X,hit.Normal.Z)*180/Math.PI,0);
-            mount=new(PlanarMount.Room,0,default,hit.Normal);
+            mount=new(PlanarMount.Room,0,default,hit.Normal.ToProject());
         }
-        var placed=d with {Host=hit.Item?.Id,Mount=mount,Position=position,Rotation=rotation};
+        var placed=d with {Host=hit.Item?.Id,Mount=mount,Position=position.ToProject(),Rotation=rotation.ToProject()};
         if(!placed.Valid(hit.Item)){StatusText="The decal does not fit this face.";return;}
         CancelGesture();
         ReplaceDecal(placed,"Decal placed");

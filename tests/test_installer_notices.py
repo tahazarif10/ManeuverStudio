@@ -94,6 +94,19 @@ class InstallerNoticeTests(unittest.TestCase):
                 with self.subTest(notice=name), archive.extractfile("licenses/supplemental/" + name) as file:
                     self.assertEqual(hashlib.file_digest(file, "sha256").hexdigest(), digest)
 
+    def test_update_requires_the_same_notices_as_offline(self):
+        from installer import package_online
+
+        root = package_payload.ROOT
+        tracked = {"installer/notices/" + name for name in package_payload.SUPPLEMENTAL_NOTICES}
+        notices = dict(package_online.supplemental_notices(root, tracked))
+        self.assertEqual(set(notices), {"licenses/" + name for name in package_payload.SUPPLEMENTAL_NOTICES})
+        for name in ("AvalonEdit-LICENSE.txt", "GCC-exception-3.1.txt", "LGPL-3.0.txt", "x264-COPYING.txt"):
+            self.assertIn("licenses/runtime/" + name, notices)
+        tracked.remove("installer/notices/runtime/AvalonEdit-LICENSE.txt")
+        with self.assertRaisesRegex(ValueError, "untracked supplemental notice"):
+            dict(package_online.supplemental_notices(root, tracked))
+
     def test_rejects_missing_notices(self):
         with patch.object(package_payload, "SUPPLEMENTAL_NOTICES", ("missing.txt",)):
             with self.assertRaisesRegex(ValueError, "Missing or empty supplemental notice"):

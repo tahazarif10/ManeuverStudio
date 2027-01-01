@@ -101,7 +101,7 @@ public partial class LaboratoryView
         if (DrawWorldRobotTools()) return;
         if (placement!=null && pending!=null)
         {
-            var p=Project((Point3D)pending[^1].Position);
+            var p=Project(pending[^1].Position.ToPoint());
             LineArt(new EllipseGeometry(p,9,9),valid ? Brushes.Aquamarine : Brushes.Red,1.5);
             return;
         }
@@ -111,7 +111,7 @@ public partial class LaboratoryView
         var frame=item.Transform;
         var center=groupMotion?.Pivot ?? frame.Transform(new Point3D(0,0,item.Asset.Bounds.SizeZ/2));
         if (groupMotion!=null && handle!=null && tool==Tool.Move)
-            center+=item.Position-active.Position;
+            center+=(item.Position-active.Position).ToVector();
         double depth=Vector3D.DotProduct(center-Lens.Position,Forward(current));
         if (depth<=.04) return;
         var screen=Project(center);
@@ -256,16 +256,6 @@ public partial class LaboratoryView
         return eye+ray*(Vector3D.DotProduct(pivot-eye,normal)/dot)-pivot;
     }
 
-    internal static Vector3D Euler(Matrix3D m, bool precise=false)
-    {
-        double cosY=Math.Sqrt(m.M11*m.M11+m.M12*m.M12);
-        bool singular=precise ? cosY<1e-12 : Math.Abs(m.M13)>.9999999;
-        double y=precise ? Math.Atan2(-m.M13,cosY) : Math.Asin(Math.Clamp(-m.M13,-1,1));
-        double x=singular ? 0 : Math.Atan2(m.M23,m.M33);
-        double z=singular ? Math.Atan2(-m.M21,m.M22) : Math.Atan2(m.M12,m.M11);
-        return new Vector3D(x,y,z)*(180/Math.PI);
-    }
-
     private void DragHandle(Point pt)
     {
         if (handle==null || Active==null) return;
@@ -296,12 +286,12 @@ public partial class LaboratoryView
         LabObject Change(LabObject o)
         {
             if (!selected.Contains(o.Id)) return o;
-            if (tool==Tool.Move) return o with {Position=o.Position+delta};
+            if (tool==Tool.Move) return o with {Position=o.Position+delta.ToProject()};
             if (tool==Tool.Scale)
-                return o with {Scale=index==3 ? o.Scale*factor : o.Scale+Unit(index)*Component(o.Scale,index)*(factor-1)};
+                return o with {Scale=index==3 ? o.Scale*factor : o.Scale+Unit(index).ToProject()*Component(o.Scale.ToVector(),index)*(factor-1)};
             var m=o.Frame;
             m.RotateAt(new Quaternion(axis,degrees),pivot);
-            return o with {Rotation=Euler(m),Position=new Vector3D(m.OffsetX,m.OffsetY,m.OffsetZ)};
+            return o with {Rotation=m.ToWorldTransform().Euler(),Position=new(m.OffsetX,m.OffsetY,m.OffsetZ)};
         }
         if (groupMotion is {} motion)
         {
